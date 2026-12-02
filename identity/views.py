@@ -2,6 +2,7 @@ from django.contrib.auth import login, logout
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from identity.forms import LoginForm, RegisterForm
@@ -16,6 +17,7 @@ def csrf_view(request):
     return JsonResponse({"csrfToken": get_token(request)})
 
 
+@never_cache
 @require_GET
 def current_user_view(request):
     if not request.user.is_authenticated:
