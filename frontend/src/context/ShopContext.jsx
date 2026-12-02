@@ -81,7 +81,7 @@ export function ShopProvider({children}){
   const timer=setInterval(()=>{if(document.visibilityState==='visible'&&!busyRef.current)refresh();},20000);
   return()=>{++version.current;clearInterval(timer);window.removeEventListener('focus',focus);window.removeEventListener('storage',storage);document.removeEventListener('visibilitychange',onVisible);};
  },[scope]);
- useEffect(()=>{if(cartOpen)refresh();},[cartOpen]);
+ useEffect(()=>{if(cartOpen&&!busyRef.current)refresh();},[cartOpen]);
  function mutate(kind,id,value,p){
   if(scope==='unavailable'||visible.loading||busyRef.current)return;
   return enqueue(async v=>{
@@ -95,11 +95,12 @@ export function ShopProvider({children}){
      else {
       items=await freshGuest(items);
       if(!active(v))return;
+      setCart(items,'',true);
       const current=items.find(i=>i.id===id);
       if(kind==='add'){
        const row=(await freshGuest([{id,quantity:1,selected:true}]))[0];
        if(!active(v))return;
-       if(!row?.available||(current?.quantity||0)+value>row.stock)throw Error('Недостаточно товара в наличии.');
+       if(!row?.available||(current?.quantity||0)+value>Math.min(row.stock,10000))throw Error('Недостаточно товара в наличии.');
        if(!current&&items.length>=100)throw Error('В корзине не может быть больше 100 разных товаров.');
        items=guestAdd(items,{...row,images:[row.image]},value);
       }else if(current){
