@@ -38,6 +38,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install -r requirements.txt
+      - name: Check upgrade from existing catalog schema
+        run: python manage.py shell -c "from catalog.check_catalog_upgrade import verify_upgrade; verify_upgrade()"
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test --verbosity 2
@@ -59,7 +61,7 @@ jobs:
       - run: npm run build
 
   docker-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       PG_USER: selena
       PG_PASSWORD: integration-test-only
@@ -107,6 +109,22 @@ jobs:
             --data-urlencode 'password=TestPassword-2026!' \
             http://localhost:5173/user/auth/ -o /tmp/selena-login.json
           python3 -c 'import json; assert json.load(open("/tmp/selena-login.json"))["ok"]'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Browser authentication and routing regression
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          python frontend/tests/auth.browser.py
+      - name: Browser profile, cart, delivery and orders regression
+        run: |
+          export SELENA_PROFILE_TEST_PASSWORD=$(python -c 'import secrets; print(secrets.token_urlsafe(24))')
+          echo "::add-mask::$SELENA_PROFILE_TEST_PASSWORD"
+          export PROFILE_TEST_PRODUCT=$(docker compose exec -T -e SELENA_PROFILE_TEST=1 -e SELENA_PROFILE_TEST_PASSWORD web python manage.py seed_profile_browser | tail -n 1)
+          python frontend/tests/profile.browser.py
+          python frontend/tests/catalog.browser.py
+          python frontend/tests/cart.browser.py
       - name: Print container status and logs
         if: always()
         run: |
@@ -187,7 +205,7 @@ jobs:
       - run: python -m pip install -r requirements.prod.txt pip-audit bandit
       - run: python -m pip_audit
       - run: python -m pip check
-      - run: bandit -r catalog identity manager profile_ -ll -q
+      - run: bandit -r catalog identity manager profile_ cart delivery orders -ll -q
       - name: Verify no environment secrets are tracked
         run: |
           if git ls-files --error-unmatch .env >/dev/null 2>&1; then

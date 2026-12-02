@@ -1,15 +1,19 @@
-import { request, ensureCsrfToken } from './client';
-
-// These routes are API contracts for the next backend iteration;
-// the current Django repo does NOT yet implement them.
-export const getMe = ({ signal } = {}) => request('/api/me/', { signal });
-export const getDelivery = ({ signal } = {}) => request('/api/profile/delivery/', { signal });
-export const getPurchases = ({ signal } = {}) => request('/api/profile/purchases/', { signal });
-export const getViews = ({ signal } = {}) => request('/api/profile/views/', { signal });
-export async function saveDelivery(service, payload) {
-  const csrf = await ensureCsrfToken();
-  return request(`/api/profile/delivery/${service}/`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
-    body: JSON.stringify(payload),
-  });
+import {request,ensureCsrfToken} from './client';
+export const getMe=({signal}={})=>request('/api/me/',{signal,cache:'no-store'});
+export async function profileRequest(path,{owner,method='GET',payload}={}){
+ const headers={'X-Selena-Account':owner};
+ if(method!=='GET'){headers['X-CSRFToken']=await ensureCsrfToken();headers['Content-Type']='application/json';}
+ return request('/api/profile/'+path,{method,headers,cache:'no-store',...(payload===undefined?{}:{body:JSON.stringify(payload)})});
 }
+export const getDelivery=owner=>profileRequest('delivery/',{owner});
+export const saveDelivery=(owner,service,payload)=>profileRequest('delivery/'+service+'/',{owner,method:'PUT',payload});
+export const getOrders=(owner,scope)=>profileRequest('orders/?scope='+scope,{owner});
+export const getOrder=(owner,id)=>profileRequest('orders/'+encodeURIComponent(id)+'/',{owner});
+export const cartApi={
+ get:owner=>profileRequest('cart/',{owner}),
+ merge:(owner,payload)=>profileRequest('cart/merge/',{owner,method:'POST',payload}),
+ item:(owner,id,method,payload)=>profileRequest('cart/items/'+encodeURIComponent(id)+'/',{owner,method,payload}),
+ clear:owner=>profileRequest('cart/',{owner,method:'DELETE'}),
+ select:(owner,ids,selected)=>profileRequest('cart/',{owner,method:'PATCH',payload:{ids,selected}}),
+ quote:async items=>request('/api/cart/quote/',{method:'POST',headers:{'X-CSRFToken':await ensureCsrfToken(),'Content-Type':'application/json'},body:JSON.stringify({items}),cache:'no-store'}),
+};

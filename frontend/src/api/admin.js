@@ -13,6 +13,7 @@ async function call(path, { method = 'GET', payload, signal } = {}) {
     ...(payload === undefined ? {} : {body: payload instanceof FormData ? payload : JSON.stringify(payload)}),
   });
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) window.dispatchEvent(new Event('selena:session-check'));
     const data = await response.json().catch(() => null);
     const msg = data?.detail || Object.entries(data || {}).map(([k,v])=>`${k}: ${Array.isArray(v)?v.join(', '):v}`).join('; ');
     throw new ApiError(msg || `Ошибка API (${response.status})`, response.status);
@@ -23,10 +24,9 @@ async function call(path, { method = 'GET', payload, signal } = {}) {
 
 export const adminApi = {
   me: () => call('/me/'),
+  orders: () => call('/orders/'),
+  updateOrder: (id,payload) => call('/orders/'+encodeURIComponent(id)+'/',{method:'PATCH',payload}),
   catalogs: () => call('/catalogs/'),
-  createCatalog: (name) => call('/catalogs/', {method:'POST',payload:{name}}),
-  renameCatalog: (id,name) => call(`/catalogs/${id}/`, {method:'PATCH',payload:{name}}),
-  deleteCatalog: (id) => call(`/catalogs/${id}/`, {method:'DELETE'}),
   products: () => call('/products/'),
   product: (id) => call(`/products/${encodeURIComponent(id)}/`),
   createProduct: (values) => call('/products/', {method:'POST',payload:values}),

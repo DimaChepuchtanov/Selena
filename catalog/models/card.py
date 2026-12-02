@@ -15,7 +15,7 @@ from django.db.models import (
     CheckConstraint,
     Q,
     ForeignKey,
-    CASCADE
+    PROTECT
 )
 
 from .catalog import ProductCatalog
@@ -66,7 +66,7 @@ class ProductCard(Model):
 
     catalog = ForeignKey(
         ProductCatalog,
-        on_delete=CASCADE
+        on_delete=PROTECT
     )
 
 

@@ -14,22 +14,18 @@ export function AdminLayout() {
   return <div className="catalog-theme manage-theme"><div className="sky" aria-hidden="true"/><SiteHeader/>
     <main className="manage-page shell">
       <div className="manage-top"><div><span className="overline">SELENA ZNAJU · УПРАВЛЕНИЕ</span><h1>Панель <em>управления</em></h1><p>Каталоги, товары, фотографии и проверка публикации.</p></div><Link to="/catalog" className="button button--outline">На сайт ↗</Link></div>
-      {access.loading ? <p className="sz-loading">Проверяем права доступа...</p> : !access.ok ? <div className="manage-gate"><h2>Доступ ограничен</h2><p>{access.status===403 ? 'Для управления каталогом требуется вход с ролью «Администратор».' : access.error}</p><Link className="button button--gold" to="/auth?next=%2Fmanage">Войти как администратор</Link></div> : <><div className="manage-bar"><nav className="manage-nav" aria-label="Разделы управления"><Link to="/manage">Товары</Link><Link to="/manage/catalogs">Каталоги</Link><Link to="/manage/products/new">+ Добавить товар</Link></nav><span className="manage-account">{access.user.login}</span></div><Outlet/></>}
+      {access.loading ? <p className="sz-loading">Проверяем права доступа...</p> : !access.ok ? <div className="manage-gate"><h2>Доступ ограничен</h2><p>{access.status===403 ? 'Для управления каталогом требуется вход с ролью «Администратор».' : access.error}</p><Link className="button button--gold" to="/auth?next=%2Fmanage">Войти как администратор</Link></div> : <><div className="manage-bar"><nav className="manage-nav" aria-label="Разделы управления"><Link to="/manage">Товары</Link><Link to="/manage/catalogs">Каталоги</Link><Link to="/manage/orders">Заказы</Link><Link to="/manage/products/new">+ Добавить товар</Link></nav><span className="manage-account">{access.user.login}</span></div><Outlet/></>}
     </main><SiteFooter/>
   </div>;
 }
 
 export function AdminCatalogsPage() {
-  const [items,setItems] = useState([]),[newName,setNewName] = useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  async function refresh(){setItems(await adminApi.catalogs());}
-  useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
-  async function add(e){e.preventDefault();setBusy(true);setError('');try{await adminApi.createCatalog(newName.trim());setNewName('');await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
-  async function rename(item){const name=window.prompt('Новое название каталога:',item.name);if(name===null||!name.trim()||name===item.name)return;setError('');try{await adminApi.renameCatalog(item.id,name.trim());await refresh();}catch(e){setError(e.message);}}
-  async function remove(item){if(!window.confirm(`Удалить каталог «${item.name}»? Можно удалить только пустой каталог.`))return;setError('');try{await adminApi.deleteCatalog(item.id);await refresh();}catch(e){setError(e.message);}}
-  return <section className="manage-panel"><div className="manage-panel-head"><h2>Каталоги</h2><span>{items.length} разделов</span></div><Msg message={error} kind="error"/>
-    <form onSubmit={add} className="manage-create-row"><input value={newName} maxLength={255} onChange={e=>setNewName(e.target.value)} placeholder="Название нового каталога" required/><button className="button button--gold" disabled={busy||!newName.trim()}>Создать каталог</button></form>
-    <div className="manage-table-wrap"><table className="manage-table"><thead><tr><th>ID</th><th>Название</th><th>Товаров</th><th>Действия</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td>{item.id}</td><td><strong>{item.name}</strong></td><td>{item.product_count??0}</td><td><button onClick={()=>rename(item)} className="manage-link">Изменить</button><button onClick={()=>remove(item)} className="manage-link manage-link--danger">Удалить</button></td></tr>)}</tbody></table></div>
-    {!items.length&&<p className="sz-muted">Пока нет каталогов.</p>}
+  const [items,setItems]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+  useEffect(()=>{let active=true;adminApi.catalogs().then(rows=>active&&setItems(rows)).catch(e=>active&&setError(e.message)).finally(()=>active&&setLoading(false));return()=>{active=false;};},[]);
+  return <section className="manage-panel"><div className="manage-panel-head"><h2>Каталоги</h2><span>2 постоянных раздела</span></div>
+    <p>Каталоги фиксированы. Добавление, перенос и редактирование товаров доступны в разделе «Товары».</p>
+    <Msg message={error} kind="error"/>{loading?<p className="sz-loading">Загружаем каталоги...</p>:<div className="manage-table-wrap"><table className="manage-table"><thead><tr><th>Название</th><th>Код</th><th>Товаров</th></tr></thead><tbody>{items.map(item=><tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.code}</td><td>{item.product_count??0}</td></tr>)}</tbody></table></div>}
+    <Link className="button button--outline" to="/manage">Управление товарами</Link>
   </section>;
 }
 
@@ -51,7 +47,8 @@ function previewItem(form,photos,catalogs,primaryKey,id) {
   const name= form.name.trim() || 'Название новой колоды';
   return {
     id:id||'preview',name,price:Number(form.price)||0,stock:Number(form.stock)||0,
-    catalog_name:catalogs.find(c=>String(c.id)===String(form.catalog))?.name||'Авторские карты',
+    catalog_name:catalogs.find(c=>String(c.id)===String(form.catalog))?.name||'Карточки',
+    category:catalogs.find(c=>String(c.id)===String(form.catalog))?.code||'cards',
     description:form.describe,full_description:form.describe,
     images:sorted.length?sorted.map(p=>p.url):[DEFAULT_IMAGE]
   };
@@ -114,7 +111,7 @@ export function AdminProductEditor() {
     <form onSubmit={save} className="manage-form"><div className="manage-fields">
       <label className="manage-field">Название товара<input required maxLength={200} value={form.name} onChange={e=>change('name',e.target.value)} placeholder="Например: Оракул Мятный ангел"/></label>
       <label className="manage-field">Каталог<select required value={form.catalog} onChange={e=>change('catalog',e.target.value)}><option value="">Выберите каталог</option>{catalogs.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
-      {!catalogs.length&&<div className="manage-message manage-message--error">Нет каталогов. <Link to="/manage/catalogs">Создайте хотя бы один каталог.</Link></div>}
+      {!catalogs.length&&<div className="manage-message manage-message--error">Каталоги отсутствуют. Проверьте применение миграций Django.</div>}
       <label className="manage-field">Цена, ₽<input type="number" min="0" step="1" required value={form.price} onChange={e=>change('price',e.target.value)} placeholder="3455"/></label>
       <label className="manage-field">Остаток, шт.<input type="number" min="0" step="1" required value={form.stock} onChange={e=>change('stock',e.target.value)}/></label>
       <label className="manage-field manage-field--full">Описание<textarea rows={7} value={form.describe} onChange={e=>change('describe',e.target.value)} placeholder="Описание колоды, материалы, размер, комплектация..."/></label>

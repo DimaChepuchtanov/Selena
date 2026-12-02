@@ -1,59 +1,94 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
-import { SiteHeader } from '../components/SiteHeader';
-import { SiteFooter } from '../components/SiteFooter';
-import { getMe, getPurchases, getViews, getDelivery, saveDelivery } from '../api/profile';
-import { ProductImage } from '../components/Images';
-import { priceLabel } from '../utils/format';
-const fieldSets = {
-  cdek: [
-    {key:'fio',label:'ФИО получателя',required:true},{key:'phone',label:'Телефон',required:true,type:'tel'},
-    {key:'email',label:'Электронная почта',type:'email'},{key:'country',label:'Страна'},
-    {key:'region',label:'Область / край'},{key:'city',label:'Город',required:true},
-    {key:'postal_code',label:'Почтовый индекс'},{key:'delivery_point',label:'Код ПВЗ СДЭК (для самовывоза)'},
-    {key:'address',label:'Адрес доставки (для курьера)'},
-  ],
-  russian_post: [
-    {key:'fio',label:'ФИО получателя',required:true},{key:'phone',label:'Телефон',type:'tel',required:true},
-    {key:'index',label:'Почтовый индекс',required:true},{key:'region',label:'Регион'},
-    {key:'place',label:'Населённый пункт',required:true},{key:'street',label:'Улица',required:true},
-    {key:'house',label:'Дом',required:true},{key:'corpus',label:'Корпус'},
-    {key:'building',label:'Строение'},{key:'room',label:'Квартира / офис'},
-  ],
+import {useEffect,useState} from 'react';
+import {Link,useSearchParams} from 'react-router';
+import {SiteHeader} from '../components/SiteHeader';
+import {SiteFooter} from '../components/SiteFooter';
+import {CartContents} from '../components/CartContents';
+import {useAuth} from '../context/AuthContext';
+import {useShop} from '../context/ShopContext';
+import {isAdmin} from '../utils/authRoutes';
+import {priceLabel} from '../utils/format';
+import {getDelivery,saveDelivery,getOrders,getOrder} from '../api/profile';
+
+export const stages=[['pending','Ожидает оплаты'],['accepted','Принят'],['assembling','Собирается'],['shipped','Передан в доставку'],['delivered','Получен']];
+const label=status=>status==='cancelled'?'Отменён':stages.find(([key])=>key===status)?.[1]||'Неизвестный статус';
+const date=value=>new Date(value).toLocaleDateString('ru-RU');
+const tabs=[['active','Активные заказы'],['cart','Моя корзина'],['history','История заказов'],['delivery','Данные доставки'],['overview','Обзор']];
+const common=[['fio','ФИО получателя',true],['phone','Телефон',true,'tel'],['region','Регион']];
+const fields={
+ cdek:[...common,['email','Электронная почта',false,'email'],['country','Страна'],['city','Город',true],['postal_code','Почтовый индекс']],
+ russian_post:[...common,['index','Почтовый индекс',true],['place','Населённый пункт',true],['street','Улица',true],['house','Дом',true],['corpus','Корпус'],['building','Строение'],['room','Квартира / офис']],
 };
-const sections = [['delivery','Доставка'],['purchases','История покупок'],['views','История просмотров']];
-function DeliveryForm({ service, initial, disabled, onSave }) {
-  const [values,setValues] = useState(initial || {});
-  useEffect(()=>setValues(initial || {}),[initial,service]);
-  return <form className="profile-form" onSubmit={e=>{e.preventDefault();onSave(values)}}>
-    <div className="profile-fields">{fieldSets[service].map(f => <label key={f.key} className="profile-field"><span>{f.label}{f.required?' *':''}</span><input type={f.type || 'text'} value={values[f.key] || ''} required={f.required} disabled={disabled} onChange={e=>setValues(v=>({...v,[f.key]:e.target.value}))}/></label>)}</div>
-    <button className="button button--gold" disabled={disabled} type="submit">Сохранить адрес</button>
-  </form>;
+function useResource(load,keys){
+ const [state,setState]=useState({loading:true,data:null,error:''}),[revision,retry]=useState(0);
+ useEffect(()=>{let active=true;setState({loading:true,data:null,error:''});load().then(data=>{if(active)setState({loading:false,data,error:''});}).catch(e=>{if(active)setState({loading:false,data:null,error:e.message});});return()=>{active=false;};},[...keys,revision]);
+ return {...state,retry:()=>retry(n=>n+1)};
 }
-export function ProfilePage() {
-  const [tab,setTab]=useState('delivery'); const [service,setService]=useState('cdek');
-  const [user,setUser]=useState(null); const [delivery,setDelivery]=useState(null); const [purchases,setPurchases]=useState([]); const [views,setViews]=useState([]);
-  const [status,setStatus]=useState('Проверяем авторизацию...'); const [saving,setSaving]=useState(false); const [err,setErr]=useState('');
-  useEffect(()=>{const ctl=new AbortController();
-    getMe({signal:ctl.signal}).then(u=>{setUser(u);setStatus('');
-      Promise.allSettled([getDelivery({signal:ctl.signal}),getPurchases({signal:ctl.signal}),getViews({signal:ctl.signal})]).then(results=>{
-        if(results[0].status==='fulfilled')setDelivery(results[0].value);
-        if(results[1].status==='fulfilled')setPurchases(results[1].value.results || results[1].value);
-        if(results[2].status==='fulfilled')setViews(results[2].value.results || results[2].value);
-      });
-    }).catch(e=>{if(e.name!=='AbortError')setStatus(e.status===401||e.status===403?'Для просмотра профиля необходимо войти.':e.status===404?'API профиля ещё не подключён в Django. Интерфейс готов, но личные данные не загружаются.':e.message)});
-    return ()=>ctl.abort();
-  },[]);
-  async function handleSave(fields){setErr('');setSaving(true);try{const saved=await saveDelivery(service,fields);setDelivery(old=>({...old,[service]:saved || fields}));}catch(e){setErr(e.message)}finally{setSaving(false)}}
-  return <div className="profile-theme"><SiteHeader/><main className="shell profile-main"><header className="profile-intro"><p className="home-section__kicker">ЛИЧНОЕ ПРОСТРАНСТВО</p><h1>Личный <em>кабинет</em></h1><p>Ваши данные, адреса доставки и история знакомства с коллекциями.</p></header>
-    {status && <div role="status" className="profile-warning">{status} <Link to="/auth?next=%2Fprofile">Войти или зарегистрироваться →</Link></div>}
-    <div className="profile-layout"><aside className="profile-aside"><div className="profile-avatar">{user?.avatar || user?.photo ? <img src={user.avatar || user.photo} alt="Фотография профиля"/> : '✦'}</div><h2>{user?.name || user?.first_name || user?.login || 'Гость Selena Znaju'}</h2><div className="profile-meta">{user?.email || 'Email пока не загружен'}</div><div className="profile-meta">{user?.date_joined ? `Дата регистрации: ${new Date(user.date_joined).toLocaleDateString('ru-RU')}` : 'Дата регистрации неизвестна'}</div>
-      <nav className="profile-nav" aria-label="Разделы профиля">{sections.map(([key,name])=><button key={key} onClick={()=>setTab(key)} className={key===tab?'active':''} aria-pressed={tab===key} type="button">✧ &nbsp; {name}</button>)}</nav>
-    </aside><section className="profile-content">
-      {tab==='delivery' && <><h2>Адреса доставки</h2><p className="profile-hint">Выберите службу и заполните данные получателя.</p><div className="profile-service-tabs" role="group" aria-label="Служба доставки"><button className={service==='cdek'?'active':''} onClick={()=>setService('cdek')}>СДЭК</button><button className={service==='russian_post'?'active':''} onClick={()=>setService('russian_post')}>Почта России</button></div>
-      <p className="profile-info">{service==='cdek'?'Для СДЭК укажите код пункта выдачи или адрес курьерской доставки.':'Для Почты России укажите почтовый индекс и полный адрес.'}</p><DeliveryForm service={service} initial={delivery?.[service]} disabled={!user||saving} onSave={handleSave}/>{err&&<p role="alert" className="auth-error">{err}</p>}</>}
-      {tab==='purchases'&&<><h2>История покупок</h2>{Array.isArray(purchases)&&purchases.length ? purchases.map((p,i)=><div key={p.id||i} className="profile-list-row"><strong>{p.name || `Заказ №${p.id || i+1}`}</strong><span>{p.price!=null?priceLabel(p.price):p.status || 'Заказ'}</span></div>):<div className="profile-empty">Пока нет истории покупок.</div>}</>}
-      {tab==='views'&&<><h2>История просмотров</h2>{Array.isArray(views)&&views.length ? views.map((p,i)=><div key={p.id||i} className="profile-list-row"><Link to={`/product/${p.slug||p.id}`}>{p.name||'Товар'}</Link><span>{p.viewed_at?new Date(p.viewed_at).toLocaleDateString('ru-RU'):''}</span></div>):<div className="profile-empty">История просмотров пока пуста.</div>}</>}
-    </section></div>
-  </main><SiteFooter/></div>;
+function Resource({state,children}){
+ if(state.loading)return <p role="status" className="sz-loading">Загружаем данные...</p>;
+ if(state.error)return <div role="alert" className="profile-warning">{state.error} <button type="button" onClick={state.retry}>Повторить</button></div>;
+ return children(state.data);
+}
+function Progress({status}){
+ if(status==='cancelled')return <p className="profile-order-cancelled">Заказ отменён</p>;
+ const at=stages.findIndex(([key])=>key===status);
+ return <ol className="profile-progress" aria-label="Этапы выполнения заказа">{stages.map(([key,title],i)=><li key={key} className={i<at||status==='delivered'?'done':i===at?'current':''} aria-current={i===at?'step':undefined}><span>{i<at||status==='delivered'?'✓':i+1}</span><small>{title}</small></li>)}</ol>;
+}
+function OrderDetails({owner,id}){
+ const state=useResource(()=>getOrder(owner,id),[owner,id]);
+ return <Resource state={state}>{order=><div className="profile-order-details">
+ <h3>Состав заказа</h3>{order.items.map((item,i)=><div className="profile-list-row" key={i}><span>{item.name} × {item.quantity}</span><strong>{priceLabel(item.price*item.quantity)}</strong></div>)}
+ <h3>Доставка</h3>{Object.entries(order.delivery||{}).length?<dl>{Object.entries(order.delivery).map(([key,value])=><div key={key}><dt>{({service:'Служба доставки',fio:'Получатель',phone:'Телефон',address:'Адрес',city:'Город',delivery_point:'Пункт выдачи',index:'Индекс',place:'Населённый пункт',street:'Улица',house:'Дом',room:'Квартира'})[key]||key}</dt><dd>{typeof value==='object'?JSON.stringify(value):String(value)}</dd></div>)}</dl>:<p>Данные доставки не указаны.</p>}
+ {order.tracking_number&&<p>Трек-номер: <strong>{order.tracking_number}</strong></p>}
+ <h3>История статусов</h3>{order.history.length?order.history.map((h,i)=><div className="profile-list-row" key={i}><span>{label(h.status)}</span><time>{new Date(h.changed_at).toLocaleString('ru-RU')}</time></div>):<p>Пока нет изменений статуса.</p>}
+ </div>}</Resource>;
+}
+function OrderCard({order,owner}){
+ const [open,setOpen]=useState(false);
+ return <article className="profile-order-card"><header><div><h3>Заказ №{order.number}</h3><p>{date(order.created_at)}</p></div><span className="profile-order-status">{label(order.status)}</span></header>
+ <Progress status={order.status}/>
+ <p className="profile-hint">{order.items.map(i=>i.name+' × '+i.quantity).join(' · ')||'Состав заказа пока не указан'}</p>
+ <footer><strong>{priceLabel(order.total)}</strong><button type="button" className="button button--outline" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Скрыть подробности':'Подробнее о заказе №'+order.number}</button></footer>
+ {open&&<OrderDetails owner={owner} id={order.uuid}/>}</article>;
+}
+function Orders({owner,scope}){
+ const state=useResource(()=>getOrders(owner,scope),[owner,scope]);
+ return <><div className="profile-section-head"><div><h2>{scope==='active'?'Ваши активные заказы':'История заказов'}</h2><p className="profile-hint">{scope==='active'?'Следите за этапами выполнения и доставкой.':'Завершённые и отменённые заказы.'}</p></div><button type="button" className="button button--outline" onClick={state.retry}>Обновить</button></div>
+ <Resource state={state}>{data=>data.results.length?data.results.map(order=><OrderCard key={order.uuid} order={order} owner={owner}/>):<div className="profile-empty"><span>✧</span><h3>{scope==='active'?'Активных заказов пока нет':'История заказов пока пуста'}</h3><Link className="button button--outline" to="/catalog">Перейти в каталог</Link></div>}</Resource></>;
+}
+function DeliveryForm({owner,service,initial}){
+ const [values,setValues]=useState(initial||{}),[saving,setSaving]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+ const mode=values.mode||'point';
+ const list=service==='cdek'?[...fields.cdek,mode==='point'?['delivery_point','Код ПВЗ СДЭК',true]:['address','Адрес доставки',true]]:fields.russian_post;
+ function change(key,value){setValues(v=>({...v,[key]:value}));setNotice('');}
+ async function submit(e){e.preventDefault();setSaving(true);setError('');setNotice('');try{const data=Object.fromEntries(list.map(([k])=>[k,values[k]||'']));if(service==='cdek')data.mode=mode;const result=await saveDelivery(owner,service,data);setValues(result);setNotice('Данные доставки сохранены.');}catch(e){setError(e.message);}finally{setSaving(false);}}
+ return <form className="profile-form" onSubmit={submit}>
+ {service==='cdek'&&<fieldset className="profile-modes"><legend>Способ получения</legend>{[['point','Пункт выдачи'],['courier','Курьер']].map(([key,title])=><label key={key}><input type="radio" name="delivery-mode" checked={mode===key} onChange={()=>change('mode',key)}/>{title}</label>)}</fieldset>}
+ <div className="profile-fields">{list.map(([key,title,required,type])=><label className="profile-field" key={key}><span>{title}{required?' *':''}</span><input name={key} type={type||'text'} required={required} maxLength={250} value={values[key]||''} onChange={e=>change(key,e.target.value)}/></label>)}</div>
+ {error&&<p role="alert" className="profile-warning">{error}</p>}{notice&&<p role="status" className="profile-success">{notice}</p>}
+ <button className="button button--gold" type="submit" disabled={saving}>{saving?'Сохраняем...':'Сохранить данные доставки'}</button></form>;
+}
+function Delivery({owner}){
+ const [service,setService]=useState('cdek');
+ const state=useResource(()=>getDelivery(owner),[owner,service]);
+ return <><h2>Данные доставки</h2><p className="profile-hint">Сохраните адреса для будущих заказов. Ранее оформленные заказы не изменятся.</p>
+ <div className="profile-service-tabs" role="group" aria-label="Служба доставки">{[['cdek','СДЭК'],['russian_post','Почта России']].map(([key,title])=><button type="button" key={key} aria-pressed={service===key} className={service===key?'active':''} onClick={()=>setService(key)}>{title}</button>)}</div>
+ <Resource state={state}>{data=><DeliveryForm key={service} owner={owner} service={service} initial={data[service]}/>}</Resource></>;
+}
+function Overview({owner,select}){
+ const shop=useShop(),state=useResource(()=>Promise.all([getOrders(owner,'active'),getOrders(owner,'history')]),[owner]);
+ return <><h2>Обзор аккаунта</h2><div className="profile-summary"><button type="button" onClick={()=>select('cart')}>Моя корзина<strong>{shop.cartCount}</strong></button><Resource state={state}>{([active,history])=><><button type="button" onClick={()=>select('active')}>Активные заказы<strong>{active.results.length}</strong></button><button type="button" onClick={()=>select('history')}>История заказов<strong>{history.results.length}</strong></button></>}</Resource></div><button type="button" className="button button--outline" onClick={()=>select('delivery')}>Редактировать данные доставки</button></>;
+}
+export function ProfilePage(){const {user}=useAuth();return <ProfileContent key={user.uuid}/>;}
+function ProfileContent(){
+ const {user,signOut}=useAuth(),shop=useShop(),[params,setParams]=useSearchParams();
+ const selected=params.get('tab'),tab=tabs.some(([key])=>key===selected)?selected:'active';
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false);
+ function select(key){setParams({tab:key});}
+ async function logout(){setBusy(true);setError('');try{await signOut();}catch(e){setError(e.message);setBusy(false);}}
+ return <div className="profile-theme"><SiteHeader/><main className="shell profile-main"><header className="profile-intro"><p className="home-section__kicker">ЛИЧНОЕ ПРОСТРАНСТВО</p><h1>Личный <em>кабинет</em></h1><p>Ваши заказы, корзина и данные доставки.</p></header>
+ <div className="profile-layout profile-layout--orders"><section className="profile-content" key={tab}>
+ {tab==='active'||tab==='history'?<Orders owner={user.uuid} scope={tab}/>:tab==='cart'?<><h2>Моя корзина</h2><CartContents/></>:tab==='delivery'?<Delivery owner={user.uuid}/>:<Overview owner={user.uuid} select={select}/>}
+ </section><aside className="profile-aside"><div className="profile-avatar" aria-hidden="true">✦</div><h2>{user.email}</h2><p className="profile-meta">Мой аккаунт</p><nav className="profile-nav" aria-label="Разделы профиля">{tabs.map(([key,title])=><button type="button" key={key} aria-pressed={tab===key} className={tab===key?'active':''} onClick={()=>select(key)}>{title}{key==='cart'&&shop.cartCount>0?' · '+shop.cartCount:''}</button>)}</nav>
+ {isAdmin(user)&&<Link className="button button--outline" to="/manage">Панель управления</Link>}
+ <button type="button" className="button button--outline profile-logout" disabled={busy} onClick={logout}>{busy?'Выходим...':'Выйти из аккаунта'}</button>{error&&<p role="alert">{error}</p>}</aside></div></main><SiteFooter/></div>;
 }

@@ -8,7 +8,7 @@ class CatalogSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductCatalog
-        fields = ('id', 'name', 'product_count')
+        fields = ('id', 'name', 'code', 'product_count')
 
 
 class ProductWriteSerializer(serializers.Serializer):
@@ -51,13 +51,14 @@ class ImageInfoSerializer(serializers.ModelSerializer):
 
 class AdminProductSerializer(serializers.ModelSerializer):
     catalog_name = serializers.CharField(source='catalog.name', read_only=True)
+    catalog_code = serializers.CharField(source='catalog.code', read_only=True)
     images = serializers.SerializerMethodField()
 
     class Meta:
         model = ProductCard
         fields = (
             'uuid', 'name', 'describe', 'price', 'stock', 'catalog',
-            'catalog_name', 'is_published', 'created_at', 'images',
+            'catalog_name', 'catalog_code', 'is_published', 'created_at', 'images',
         )
 
     def get_images(self, obj):

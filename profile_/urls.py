@@ -1,7 +1,14 @@
 from django.urls import path
-from .views import profile_page
+from cart import api as cart
+from delivery import api as delivery
+from orders import api as orders
 
-
-urls = [
-    path("profile/", profile_page, name="profile"),
+urlpatterns = [
+    path('cart/', cart.collection),
+    path('cart/merge/', cart.merge),
+    path('cart/items/<uuid:product_uuid>/', cart.item),
+    path('delivery/', delivery.collection),
+    path('delivery/<str:service>/', delivery.item),
+    path('orders/', orders.collection),
+    path('orders/<uuid:order_uuid>/', orders.detail),
 ]
