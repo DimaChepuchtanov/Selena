@@ -57,6 +57,8 @@ class Migration(migrations.Migration):
             field=models.CharField(max_length=16, null=True),
         ),
         migrations.RunPython(normalize_catalogs),
+        # Flush deferred FK checks before altering tables in the same transaction.
+        migrations.RunSQL('SET CONSTRAINTS ALL IMMEDIATE', reverse_sql=migrations.RunSQL.noop),
         migrations.AlterField(
             model_name='productcatalog', name='code',
             field=models.CharField(max_length=16, unique=True,
