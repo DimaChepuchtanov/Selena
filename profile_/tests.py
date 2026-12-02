@@ -17,7 +17,7 @@ class ProfileIntegrationTests(TestCase):
         cls.other = get_user_model().objects.create_user(login='profile-two@example.com', password='test-only-pass')
         cls.admin = get_user_model().objects.create_user(login='profile-admin@example.com', password='test-only-pass',
                                                         role=Role.objects.get(role=Role.RoleChoices.ADMIN))
-        cls.catalog = ProductCatalog.objects.create(name='Profile test catalog')
+        cls.catalog = ProductCatalog.objects.get(code='cards')
         cls.product = ProductCard.objects.create(name='Test deck', describe='Description', price=1000, stock=5,
                                                  catalog=cls.catalog, is_published=True)
         cls.order = Order.objects.create(number='T-001', user=cls.user, total=2000, status='accepted',

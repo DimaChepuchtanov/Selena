@@ -33,5 +33,6 @@ class PublicProductDetail(APIView):
             "stock": product.stock,
             "catalog": product.catalog_id,
             "catalog_name": product.catalog.name,
+            "catalog_code": product.catalog.code,
             "images": images,
         })

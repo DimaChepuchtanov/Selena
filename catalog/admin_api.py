@@ -38,37 +38,21 @@ class AdminMe(AdminAPIView):
 
 class CatalogCollection(AdminAPIView):
     def get(self, request):
-        qs = ProductCatalog.objects.annotate(product_count=Count('productcard')).order_by('id')
+        qs = ProductCatalog.objects.annotate(product_count=Count('productcard')).order_by('-code')
         return Response(CatalogSerializer(qs, many=True).data)
 
     def post(self, request):
-        name = str(request.data.get('name') or '').strip()
-        if not name or len(name) > 255:
-            return Response({'name': ['Название: от 1 до 255 символов.']}, status=400)
-        if ProductCatalog.objects.filter(name__iexact=name).exists():
-            return Response({'name': ['Такой каталог уже существует.']}, status=400)
-        item = ProductCatalog.objects.create(name=name)
-        return Response(CatalogSerializer(item).data, status=201)
+        return Response({'detail': 'Каталоги фиксированы.'}, status=409)
 
 
 class CatalogItem(AdminAPIView):
     def patch(self, request, catalog_id):
-        catalog = get_object_or_404(ProductCatalog, pk=catalog_id)
-        name = str(request.data.get('name') or '').strip()
-        if not name or len(name) > 255:
-            return Response({'name': ['Название: от 1 до 255 символов.']}, status=400)
-        if ProductCatalog.objects.filter(name__iexact=name).exclude(pk=catalog.pk).exists():
-            return Response({'name': ['Такой каталог уже существует.']}, status=400)
-        catalog.name = name
-        catalog.save(update_fields=['name'])
-        return Response(CatalogSerializer(catalog).data)
+        get_object_or_404(ProductCatalog, pk=catalog_id)
+        return Response({'detail': 'Каталоги нельзя переименовывать.'}, status=409)
 
     def delete(self, request, catalog_id):
-        catalog = get_object_or_404(ProductCatalog, pk=catalog_id)
-        if ProductCard.objects.filter(catalog=catalog).exists():
-            return Response({'detail': 'Нельзя удалить каталог с товарами. Сначала перенесите товары.'}, status=409)
-        catalog.delete()
-        return Response(status=204)
+        get_object_or_404(ProductCatalog, pk=catalog_id)
+        return Response({'detail': 'Каталоги нельзя удалять.'}, status=409)
 
 
 class ProductCollection(AdminAPIView):
@@ -127,7 +111,7 @@ class ProductImages(AdminAPIView):
 class ProductImageItem(AdminAPIView):
     def patch(self, request, product_id, image_id):
         with transaction.atomic():
-            ProductCard.objects.select_for_update().get(pk=product_id)
+            get_object_or_404(ProductCard.objects.select_for_update(), pk=product_id)
             image = get_object_or_404(ProductImage, pk=image_id, product_id=product_id)
             if request.data.get('is_primary') is not True:
                 return Response({'is_primary': ['Передайте true для выбора обложки.']}, status=400)
@@ -138,7 +122,7 @@ class ProductImageItem(AdminAPIView):
 
     def delete(self, request, product_id, image_id):
         with transaction.atomic():
-            ProductCard.objects.select_for_update().get(pk=product_id)
+            get_object_or_404(ProductCard.objects.select_for_update(), pk=product_id)
             image = get_object_or_404(ProductImage, pk=image_id, product_id=product_id)
             was_primary = image.is_primary
             file = image.img
