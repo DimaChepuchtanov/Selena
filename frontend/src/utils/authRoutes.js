@@ -4,7 +4,7 @@ export function safeNext(value) {
   try {
     const url = new URL(value, 'https://selena.invalid');
     if (url.origin !== 'https://selena.invalid') return '/profile';
-    if (!/^\/(?:catalog(?:\.html)?\/?|profile\/?|product\.html|product\/[^/]+\/?|manage(?:\/catalogs|\/products\/(?:new|[^/]+\/edit))?\/?|)$/.test(url.pathname)) return '/profile';
+    if (!/^\/(?:catalog(?:\.html)?\/?|profile\/?|product\.html|product\/[^/]+\/?|manage(?:\/(?:catalogs|orders)|\/products\/(?:new|[^/]+\/edit))?\/?|)$/.test(url.pathname)) return '/profile';
     return url.pathname + url.search + url.hash;
   } catch { return '/profile'; }
 }

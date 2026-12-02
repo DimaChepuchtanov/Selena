@@ -13,6 +13,8 @@ urlpatterns = [
     path("", RedirectView.as_view(url=settings.FRONTEND_ORIGIN + "/", permanent=False)),
     path("profile/", profile_page),
     path("user/", include("identity.urls")),
+    path("api/profile/", include("profile_.urls")),
+    path("api/manage/orders/", include("orders.admin_urls")),
     path("api/me/", current_user_view, name="current-user"),
     path("api/manage/", include("catalog.admin_urls")),
     path("api/catalog/products/<uuid:product_id>/", PublicProductDetail.as_view(), name="public-product-detail"),

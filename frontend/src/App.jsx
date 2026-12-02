@@ -7,6 +7,7 @@ import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductPage } from './pages/ProductPage';
 import { AuthPage } from './pages/AuthPage';
+import { AdminOrdersPage } from './pages/AdminOrdersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { AdminLayout, AdminProductsPage, AdminCatalogsPage, AdminProductEditor } from './pages/AdminPage';
 
@@ -23,6 +24,7 @@ export default function App(){return <BrowserRouter><AuthProvider><ShopProvider>
   <Route path="/manage" element={<ProtectedRoute admin><AdminLayout/></ProtectedRoute>}>
     <Route index element={<AdminProductsPage/>}/>
     <Route path="catalogs" element={<AdminCatalogsPage/>}/>
+    <Route path="orders" element={<AdminOrdersPage/>}/>
     <Route path="products/new" element={<AdminProductEditor/>}/>
     <Route path="products/:id/edit" element={<AdminProductEditor/>}/>
   </Route>

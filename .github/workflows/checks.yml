@@ -115,6 +115,12 @@ jobs:
           python -m pip install playwright==1.51.0
           python -m playwright install --with-deps chromium
           python frontend/tests/auth.browser.py
+      - name: Browser profile, cart, delivery and orders regression
+        run: |
+          export SELENA_PROFILE_TEST_PASSWORD=$(python -c 'import secrets; print(secrets.token_urlsafe(24))')
+          echo "::add-mask::$SELENA_PROFILE_TEST_PASSWORD"
+          export PROFILE_TEST_PRODUCT=$(docker compose exec -T -e SELENA_PROFILE_TEST=1 -e SELENA_PROFILE_TEST_PASSWORD web python manage.py seed_profile_browser | tail -n 1)
+          python frontend/tests/profile.browser.py
       - name: Print container status and logs
         if: always()
         run: |
@@ -195,7 +201,7 @@ jobs:
       - run: python -m pip install -r requirements.prod.txt pip-audit bandit
       - run: python -m pip_audit
       - run: python -m pip check
-      - run: bandit -r catalog identity manager profile_ -ll -q
+      - run: bandit -r catalog identity manager profile_ cart delivery orders -ll -q
       - name: Verify no environment secrets are tracked
         run: |
           if git ls-files --error-unmatch .env >/dev/null 2>&1; then
