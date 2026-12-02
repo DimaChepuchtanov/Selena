@@ -19,7 +19,7 @@ from .models import ProductCard, ProductCatalog, ProductImage
 class CatalogApiTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.catalog, _ = ProductCatalog.objects.get_or_create(name="Колоды")
+        cls.catalog = ProductCatalog.objects.get(code="cards")
         cls.product = ProductCard.objects.create(
             name="Тестовый оракул",
             describe="Описание тестовой колоды",
@@ -77,7 +77,7 @@ class CatalogApiTests(TestCase):
         self.assertLessEqual(len(captured), 4)
         self.assertEqual(len(response.json()), 5)
 
-    def test_administrator_can_create_and_update_catalog(self):
+    def test_administrator_cannot_create_or_rename_fixed_catalog(self):
         role, _ = Role.objects.get_or_create(role=Role.RoleChoices.ADMIN)
         user = get_user_model().objects.create_user(
             login="shopadmin@example.com",
@@ -90,15 +90,17 @@ class CatalogApiTests(TestCase):
             data=json.dumps({"name": "Тестовый каталог"}),
             content_type="application/json",
         )
-        self.assertEqual(created.status_code, 201)
-        catalog_id = created.json()["id"]
+        self.assertEqual(created.status_code, 409)
+        catalog_id = self.catalog.pk
         renamed = self.client.patch(
             f"/api/manage/catalogs/{catalog_id}/",
             data=json.dumps({"name": "Новое название"}),
             content_type="application/json",
         )
-        self.assertEqual(renamed.status_code, 200)
-        self.assertEqual(renamed.json()["name"], "Новое название")
+        self.assertEqual(renamed.status_code, 409)
+        self.catalog.refresh_from_db()
+        self.assertEqual(self.catalog.name, "Карточки")
+        self.assertEqual(ProductCatalog.objects.count(), 2)
 
     def test_cannot_delete_catalog_with_products(self):
         role, _ = Role.objects.get_or_create(role=Role.RoleChoices.ADMIN)
@@ -191,8 +193,8 @@ class CatalogExtendedTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.decks, _ = ProductCatalog.objects.get_or_create(name="Колоды")
-        cls.acc, _ = ProductCatalog.objects.get_or_create(name="Аксессуары")
+        cls.decks = ProductCatalog.objects.get(code="cards")
+        cls.acc = ProductCatalog.objects.get(code="accessories")
         cls.visible = ProductCard.objects.create(
             name="Колода Солнце", describe="Слово для поиска: созвездие",
             price=1200, stock=2, catalog=cls.decks, is_published=True,

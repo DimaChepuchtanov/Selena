@@ -16,7 +16,7 @@ export function ProductPage({ legacy = false }) {
     if (!key) {setState({loading:false,item:null,error:'Не указан товар'});return;}
     getProduct(key, {signal: controller.signal})
       .then(item => {if(!controller.signal.aborted) setState({loading:false,item,error:''});})
-      .catch(e => {if(e.name!=='AbortError')setState({loading:false,item:null,error:e.message});});
+      .catch(e => {if(!controller.signal.aborted&&e.name!=='AbortError')setState({loading:false,item:null,error:e.message});});
     return () => controller.abort();
   }, [key]);
   const product = state.item;

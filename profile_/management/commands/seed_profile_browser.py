@@ -18,7 +18,7 @@ class Command(BaseCommand):
         user_model = get_user_model()
         buyer = user_model.objects.create_user(login='profile-browser@example.com', password=password)
         user_model.objects.create_user(login='profile-other@example.com', password=password)
-        catalog = ProductCatalog.objects.create(name='Profile browser catalog')
+        catalog = ProductCatalog.objects.get(code='cards')
         product = ProductCard.objects.create(name='Profile browser deck', describe='Test deck', price=1000,
                                              stock=5, catalog=catalog, is_published=True)
         order = Order.objects.create(number='BROWSER-PROFILE-001', user=buyer, status='accepted', total=2000,

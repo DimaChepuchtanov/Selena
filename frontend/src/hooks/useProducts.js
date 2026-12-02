@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react';
-import { getProducts } from '../api/catalog';
+import {useEffect,useState} from 'react';
+import {getProducts} from '../api/catalog';
 
-export function useProducts(category = 'all') {
-  const [state, setState] = useState({ items: [], pending: true, error: '' });
-  useEffect(() => {
-    const controller = new AbortController();
-    setState(old => ({ ...old, pending: true, error: '' }));
-    getProducts(category, { signal: controller.signal })
-      .then(items => setState({ items, pending: false, error: '' }))
-      .catch(error => { if (error.name !== 'AbortError') setState({ items: [], pending: false, error: error.message }); });
-    return () => controller.abort();
-  }, [category]);
-  return state;
+export function useProducts(category='all'){
+  const [state,setState]=useState({category:null,items:[],pending:true,error:''});
+  const [revision,setRevision]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    let active=true;
+    setState({category,items:[],pending:true,error:''});
+    getProducts(category,{signal:controller.signal})
+      .then(items=>{if(active)setState({category,items,pending:false,error:''});})
+      .catch(error=>{if(active&&error.name!=='AbortError')setState({category,items:[],pending:false,error:error.message});});
+    return ()=>{active=false;controller.abort();};
+  },[category,revision]);
+  return {...(state.category===category?state:{items:[],pending:true,error:''}),retry:()=>setRevision(n=>n+1)};
 }

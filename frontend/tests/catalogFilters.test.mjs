@@ -43,3 +43,9 @@ test('sorting does not mutate original products', () => {
 test('title sorting uses Russian collation', () => {
   assert.deepEqual(ids(filterAndSortProducts(products, '', 'title')), ['alpha','beta','pouch']);
 });
+
+test('availability filter combines with search and price ordering',()=>{
+ const rows=[{id:'a',name:'Колода А',price:300,stock:0},{id:'b',name:'Колода Б',price:200,stock:2},{id:'c',name:'Колода В',price:100,stock:1},{id:'d',name:'Мешок',price:20,stock:1}];
+ assert.deepEqual(ids(filterAndSortProducts(rows,'колода','price-asc',true)),['c','b']);
+ assert.equal(filterAndSortProducts(rows,'','default',false).length,4);
+});

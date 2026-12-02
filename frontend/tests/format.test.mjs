@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { detectCategory, normalizeProduct, normalizeImages, safeImageUrl } from '../src/utils/format.js';
+import { detectCategory, normalizeCategory, CATEGORY_NAMES, normalizeProduct, normalizeImages, safeImageUrl } from '../src/utils/format.js';
 
 test('normalizes modern catalog product with primary image', () => {
   const product = normalizeProduct({
@@ -35,7 +35,10 @@ test('does not render javascript: or protocol-relative URLs as images', () => {
 
 test('recognizes catalog categories', () => {
   assert.equal(detectCategory('Аксессуары'), 'accessories');
-  assert.equal(detectCategory('Колоды'), 'decks');
+  assert.equal(detectCategory('Колоды'), 'cards');
+  assert.deepEqual(Object.keys(CATEGORY_NAMES), ['all','cards','accessories']);
+  assert.equal(normalizeCategory('decks'), 'cards');
+  assert.equal(normalizeCategory('art'), 'all');
 });
 
 test('defines required React routes and API reverse proxy', () => {
@@ -47,4 +50,8 @@ test('defines required React routes and API reverse proxy', () => {
   for (const route of ['/api', '/user', '/media']) {
     assert.ok(vite.includes("'" + route + "'"), 'Missing proxy: ' + route);
   }
+});
+
+test('explicit catalog code wins over display name',()=>{
+ assert.equal(normalizeProduct({uuid:'x',name:'Test',catalog_name:'Колоды',catalog_code:'accessories'}).category,'accessories');
 });
