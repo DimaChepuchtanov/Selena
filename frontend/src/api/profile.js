@@ -1,14 +1,16 @@
-import { request, ensureCsrfToken } from './client';
-
-export const getMe = ({ signal } = {}) => request('/api/me/', { signal, cache: 'no-store' });
-// Delivery and history endpoints are contracts for a future iteration.
-export const getDelivery = ({ signal } = {}) => request('/api/profile/delivery/', { signal });
-export const getPurchases = ({ signal } = {}) => request('/api/profile/purchases/', { signal });
-export const getViews = ({ signal } = {}) => request('/api/profile/views/', { signal });
-export async function saveDelivery(service, payload) {
-  const csrf = await ensureCsrfToken();
-  return request(`/api/profile/delivery/${service}/`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
-    body: JSON.stringify(payload),
-  });
+import {request,ensureCsrfToken} from './client';
+export const getMe=({signal}={})=>request('/api/me/',{signal,cache:'no-store'});
+export async function profileRequest(path,{owner,method='GET',payload}={}){
+ const headers={'X-Selena-Account':owner};
+ if(method!=='GET'){headers['X-CSRFToken']=await ensureCsrfToken();headers['Content-Type']='application/json';}
+ return request('/api/profile/'+path,{method,headers,cache:'no-store',...(payload===undefined?{}:{body:JSON.stringify(payload)})});
 }
+export const getDelivery=owner=>profileRequest('delivery/',{owner});
+export const saveDelivery=(owner,service,payload)=>profileRequest('delivery/'+service+'/',{owner,method:'PUT',payload});
+export const getOrders=(owner,scope)=>profileRequest('orders/?scope='+scope,{owner});
+export const getOrder=(owner,id)=>profileRequest('orders/'+encodeURIComponent(id)+'/',{owner});
+export const cartApi={
+ get:owner=>profileRequest('cart/',{owner}),
+ merge:(owner,payload)=>profileRequest('cart/merge/',{owner,method:'POST',payload}),
+ item:(owner,id,method,quantity)=>profileRequest('cart/items/'+encodeURIComponent(id)+'/',{owner,method,payload:quantity===undefined?undefined:{quantity}}),
+};
