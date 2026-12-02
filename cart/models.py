@@ -14,6 +14,7 @@ class CartItem(models.Model):
     cart = models.ForeignKey('cart.Cart', on_delete=models.CASCADE, related_name='items')
     product = models.ForeignKey('catalog.ProductCard', on_delete=models.CASCADE)
     quantity = models.PositiveIntegerField()
+    selected = models.BooleanField(default=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['cart', 'product'], name='cart_unique_product'), models.CheckConstraint(condition=models.Q(quantity__gte=1), name='cart_quantity_positive')]
@@ -24,3 +25,12 @@ class MergeReceipt(models.Model):
     cart = models.ForeignKey('cart.Cart', on_delete=models.CASCADE)
     token = models.UUIDField(unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+class CartMutation(models.Model):
+    cart = models.ForeignKey('cart.Cart', on_delete=models.CASCADE)
+    token = models.UUIDField()
+    fingerprint = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['cart', 'token'], name='cart_unique_mutation')]

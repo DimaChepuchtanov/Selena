@@ -3,6 +3,7 @@ import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute, GuestRoute } from './components/AuthRoutes';
 import { ShopProvider } from './context/ShopContext';
 import { ShopDrawer } from './components/ShopDrawer';
+import { CartPage } from './pages/CartPage';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductPage } from './pages/ProductPage';
@@ -13,6 +14,7 @@ import { AdminLayout, AdminProductsPage, AdminCatalogsPage, AdminProductEditor }
 
 export default function App(){return <BrowserRouter><AuthProvider><ShopProvider><Routes>
   <Route path="/" element={<HomePage/>}/>
+  <Route path="/cart" element={<CartPage/>}/>
   <Route path="/catalog" element={<CatalogPage/>}/>
   <Route path="/catalog/" element={<CatalogPage/>}/>
   <Route path="/catalog.html" element={<CatalogPage/>}/>

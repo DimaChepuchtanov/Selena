@@ -10,3 +10,5 @@ import './styles/profile.css';
 createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);
 
 import './styles/manage.css';
+
+import './styles/cart.css';

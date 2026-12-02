@@ -124,6 +124,7 @@ jobs:
           export PROFILE_TEST_PRODUCT=$(docker compose exec -T -e SELENA_PROFILE_TEST=1 -e SELENA_PROFILE_TEST_PASSWORD web python manage.py seed_profile_browser | tail -n 1)
           python frontend/tests/profile.browser.py
           python frontend/tests/catalog.browser.py
+          python frontend/tests/cart.browser.py
       - name: Print container status and logs
         if: always()
         run: |

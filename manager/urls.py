@@ -5,6 +5,7 @@ from django.views.generic import RedirectView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from catalog.public_detail_api import PublicProductDetail
+from cart.api import quote
 from catalog.urls import urls as catalog_urls
 from identity.views import current_user_view
 from profile_.views import profile_page
@@ -13,6 +14,7 @@ urlpatterns = [
     path("", RedirectView.as_view(url=settings.FRONTEND_ORIGIN + "/", permanent=False)),
     path("profile/", profile_page),
     path("user/", include("identity.urls")),
+    path("api/cart/quote/", quote, name="cart-quote"),
     path("api/profile/", include("profile_.urls")),
     path("api/manage/orders/", include("orders.admin_urls")),
     path("api/me/", current_user_view, name="current-user"),
