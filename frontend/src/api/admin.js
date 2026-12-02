@@ -24,6 +24,8 @@ async function call(path, { method = 'GET', payload, signal } = {}) {
 
 export const adminApi = {
   me: () => call('/me/'),
+  orders: () => call('/orders/'),
+  updateOrder: (id,payload) => call('/orders/'+encodeURIComponent(id)+'/',{method:'PATCH',payload}),
   catalogs: () => call('/catalogs/'),
   createCatalog: (name) => call('/catalogs/', {method:'POST',payload:{name}}),
   renameCatalog: (id,name) => call(`/catalogs/${id}/`, {method:'PATCH',payload:{name}}),
