@@ -16,4 +16,7 @@ INSTALLED_APPS: Final[list[str]] = [
     'identity',
     'profile_',
     'catalog',
+    'cart',
+    'delivery',
+    'orders',
 ]
