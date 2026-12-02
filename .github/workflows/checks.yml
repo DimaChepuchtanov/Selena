@@ -59,7 +59,7 @@ jobs:
       - run: npm run build
 
   docker-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       PG_USER: selena
       PG_PASSWORD: integration-test-only
