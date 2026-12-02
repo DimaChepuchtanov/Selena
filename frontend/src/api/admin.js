@@ -13,6 +13,7 @@ async function call(path, { method = 'GET', payload, signal } = {}) {
     ...(payload === undefined ? {} : {body: payload instanceof FormData ? payload : JSON.stringify(payload)}),
   });
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) window.dispatchEvent(new Event('selena:session-check'));
     const data = await response.json().catch(() => null);
     const msg = data?.detail || Object.entries(data || {}).map(([k,v])=>`${k}: ${Array.isArray(v)?v.join(', '):v}`).join('; ');
     throw new ApiError(msg || `Ошибка API (${response.status})`, response.status);
