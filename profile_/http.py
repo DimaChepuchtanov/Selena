@@ -36,6 +36,9 @@ def endpoint(methods, admin=False):
         def wrapped(request, *args, **kwargs):
             if not request.user.is_authenticated:
                 return fail('Необходимо войти.', 401)
+            account = request.headers.get('X-Selena-Account')
+            if account is not None and account != str(request.user.pk):
+                return fail('Сессия изменилась. Повторите действие.', 401)
             if admin and request.user.role.role != Role.RoleChoices.ADMIN:
                 return fail('Доступ запрещён.', 403)
             try:
