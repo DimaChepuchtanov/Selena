@@ -13,7 +13,8 @@ export async function request(path, { method = 'GET', body, signal, headers = {}
   });
   if (!response.ok) {
     if (response.status === 401 && url.startsWith('/api/profile/')) window.dispatchEvent(new Event('selena:session-check'));
-    throw new ApiError(`Ошибка сервера (${response.status})`, response.status);
+    const data = await response.json().catch(() => null);
+    throw new ApiError(data?.detail || `Ошибка сервера (${response.status})`, response.status);
   }
   if (response.status === 204) return null;
   const type = response.headers.get('content-type') || '';
