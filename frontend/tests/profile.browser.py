@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 
 BASE = os.environ.get('SELENA_E2E_URL', 'http://localhost:5173')
 EMAIL = 'profile-browser@example.com'
-PASSWORD = 'BrowserProfile-2026!pass'
+PASSWORD = os.environ['SELENA_PROFILE_TEST_PASSWORD']
 PRODUCT = os.environ['PROFILE_TEST_PRODUCT']
 NUMBER = 'BROWSER-PROFILE-001'
 
