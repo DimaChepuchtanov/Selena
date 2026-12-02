@@ -117,7 +117,9 @@ jobs:
           python frontend/tests/auth.browser.py
       - name: Browser profile, cart, delivery and orders regression
         run: |
-          export PROFILE_TEST_PRODUCT=$(docker compose exec -T web python manage.py shell -c "exec(open('profile_/browser_fixture.py').read())" | tail -n 1)
+          export SELENA_PROFILE_TEST_PASSWORD=$(python -c 'import secrets; print(secrets.token_urlsafe(24))')
+          echo "::add-mask::$SELENA_PROFILE_TEST_PASSWORD"
+          export PROFILE_TEST_PRODUCT=$(docker compose exec -T -e SELENA_PROFILE_TEST=1 -e SELENA_PROFILE_TEST_PASSWORD web python manage.py seed_profile_browser | tail -n 1)
           python frontend/tests/profile.browser.py
       - name: Print container status and logs
         if: always()
