@@ -12,5 +12,8 @@ export const getOrder=(owner,id)=>profileRequest('orders/'+encodeURIComponent(id
 export const cartApi={
  get:owner=>profileRequest('cart/',{owner}),
  merge:(owner,payload)=>profileRequest('cart/merge/',{owner,method:'POST',payload}),
- item:(owner,id,method,quantity)=>profileRequest('cart/items/'+encodeURIComponent(id)+'/',{owner,method,payload:quantity===undefined?undefined:{quantity}}),
+ item:(owner,id,method,payload)=>profileRequest('cart/items/'+encodeURIComponent(id)+'/',{owner,method,payload}),
+ clear:owner=>profileRequest('cart/',{owner,method:'DELETE'}),
+ select:(owner,ids,selected)=>profileRequest('cart/',{owner,method:'PATCH',payload:{ids,selected}}),
+ quote:async items=>request('/api/cart/quote/',{method:'POST',headers:{'X-CSRFToken':await ensureCsrfToken(),'Content-Type':'application/json'},body:JSON.stringify({items}),cache:'no-store'}),
 };
