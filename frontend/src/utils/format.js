@@ -3,7 +3,11 @@ export function itemCount(n) {
   const a = Math.abs(n) % 100, b = a % 10;
   return `${n} ${a > 10 && a < 20 ? 'товаров' : b === 1 ? 'товар' : b >= 2 && b <= 4 ? 'товара' : 'товаров'}`;
 }
-export const CATEGORY_NAMES = { all: 'Все товары', decks: 'Колоды Таро', accessories: 'Аксессуары', art: 'Авторские работы' };
+export const CATEGORY_NAMES = { all: 'Все товары', cards: 'Карточки', accessories: 'Аксессуары' };
+export function normalizeCategory(code) {
+  if (code === 'decks') return 'cards'; // Legacy links.
+  return ['cards','accessories','all'].includes(code) ? code : 'all';
+}
 export const DEFAULT_IMAGE = '/images/default-cover.png';
 
 export function safeImageUrl(raw) {
@@ -31,7 +35,7 @@ export function normalizeProduct(raw, catalog = {}) {
     return {
       id, slug: id, name: String(raw[1] ?? 'Без названия'), price: Number(raw[2]) || 0,
       stock: Number(raw[3]) || 0, description: '', full_description: '',
-      catalogId: catalog.id ?? null, category: catalog.category ?? 'decks', images: [DEFAULT_IMAGE],
+      catalogId: catalog.id ?? null, category: normalizeCategory(catalog.category ?? 'cards'), images: [DEFAULT_IMAGE],
     };
   }
   if (typeof raw !== 'object') return null;
@@ -42,7 +46,7 @@ export function normalizeProduct(raw, catalog = {}) {
     price: Number(raw.price ?? 0) || 0, stock: Number(raw.stock ?? raw.stock_quantity ?? raw.quantity ?? 0) || 0,
     description: String(raw.description ?? raw.describe ?? ''),
     full_description: String(raw.full_description ?? raw.describe ?? raw.description ?? ''),
-    category: String(raw.category ?? (raw.catalog_name ? detectCategory(raw.catalog_name) : null) ?? catalog.category ?? 'decks'),
+    category: normalizeCategory(raw.catalog_code ?? raw.category ?? catalog.category ?? (raw.catalog_name ? detectCategory(raw.catalog_name) : 'cards')),
     catalog_name: raw.catalog_name ?? catalog.name ?? '',
     catalogId: raw.catalog_id ?? raw.catalog ?? catalog.id ?? null,
     images: normalizeImages(raw),
@@ -52,6 +56,5 @@ export function normalizeProduct(raw, catalog = {}) {
 export function detectCategory(name = '') {
   const value = String(name).toLocaleLowerCase('ru');
   if (/аксессуар|чехол|мешоч|упаковк/.test(value)) return 'accessories';
-  if (/арт|авторск.*работ|картина|постер/.test(value)) return 'art';
-  return 'decks';
+  return 'cards';
 }

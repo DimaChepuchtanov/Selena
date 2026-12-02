@@ -41,3 +41,6 @@
 @media(max-width:1050px){.home-hero__inner{grid-template-columns:1fr 0.7fr}.home-hero__art{transform:scale(.75);margin:-55px;}.home-categories{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:760px){.home-hero__inner{display:block;}.home-hero__copy{padding:95px 0 55px;}.home-hero__art{min-height:280px;transform:scale(.6);margin:-80px auto;}.home-hero h1{font-size:65px;}.home-section{padding:65px 0;}.home-author{padding:25px;flex-wrap:wrap;}}
 @media(max-width:480px){.home-categories{grid-template-columns:1fr;}.home-category{min-height:205px;}.home-hero h1{font-size:53px;}.home-hero h1 em{font-size:33px;}}
+
+/* Two permanent collections and live storefront. */
+.home-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.home-products{margin-top:24px}.home-catalog-link{display:flex;justify-content:center;margin-top:30px}.home-products .product-card{color:#f4eadb}.home-products .product-card a{color:inherit}.home-products .product-card__category,.home-products .product-card__link{color:#d5ae68}@media(max-width:560px){.home-categories{grid-template-columns:1fr}}
