@@ -44,6 +44,8 @@ def cdek_base():
 
 
 def available(provider, tracking=False):
+    if tracking and provider in ('cdek','russian_post') and settings.TRACK17_API_KEY.strip():
+        return True
     if provider=='cdek':
         return bool(settings.CDEK_CLIENT_ID and settings.CDEK_CLIENT_SECRET)
     if provider=='russian_post':
@@ -209,6 +211,11 @@ def postal_tracking(number):
 
 
 def tracking(provider,external_id,number):
+    # Prefer the aggregator for manually entered real tracking numbers.
+    # Registered contract shipments retain their official provider API.
+    if number and settings.TRACK17_API_KEY.strip() and (not external_id or not available(provider)):
+        from .tracking17 import lookup
+        return lookup(provider,number),number
     if provider=='cdek':
         result=cdek('/orders/'+quote(external_id,safe='') if external_id else '/orders',params=None if external_id else {'cdek_number':number})
         entity=result.get('entity') or {}
@@ -224,6 +231,9 @@ def tracking(provider,external_id,number):
         except CarrierError:
             row=post('/1.0/backlog/'+quote(external_id,safe=''))
         number=str(row.get('barcode') or row.get('bar-code') or '')
+    if number and settings.TRACK17_API_KEY.strip() and not (settings.POST_TRACKING_LOGIN and settings.POST_TRACKING_PASSWORD):
+        from .tracking17 import lookup
+        return lookup(provider,number),number
     if number and not available('russian_post',tracking=True):
         return {'code':'NUMBER_ASSIGNED','label':'Присвоен трек-номер','date':'','location':'','delivered':False},number
     if not number:

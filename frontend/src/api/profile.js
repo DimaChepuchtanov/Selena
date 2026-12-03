@@ -29,3 +29,5 @@ export const unlinkMessenger=(owner,provider)=>profileRequest('messengers/'+prov
 export const searchCities=(owner,q)=>profileRequest('delivery/cities/?q='+encodeURIComponent(q),{owner});
 export const searchPoints=(owner,code)=>profileRequest('delivery/points/?city_code='+encodeURIComponent(code),{owner});
 export const estimateDelivery=(owner,payload)=>profileRequest('delivery/estimate/',{owner,method:'POST',payload});
+
+export const checkTracking=(owner,id)=>profileRequest('orders/'+encodeURIComponent(id)+'/tracking/',{owner,method:'POST',payload:{}});

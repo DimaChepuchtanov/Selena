@@ -5,10 +5,13 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from orders.models import Order, OrderStatusHistory
 from . import carriers
 
 logger=logging.getLogger(__name__)
+TRACK_INTERVAL=timedelta(hours=4)
+MANUAL_COOLDOWN=timedelta(minutes=5)
 
 
 def shipment_locked(order):
@@ -18,7 +21,10 @@ def shipment_locked(order):
 def shipment_public(order, admin=False):
     s=order.shipment or {}
     data={'state':s.get('state','manual'),'tracking':s.get('tracking',{}),'checked_at':s.get('checked_at'),
-          'provider':order.delivery_snapshot.get('service','')}
+          'provider':order.delivery_snapshot.get('service',''),
+          'history':s.get('tracking_history',[]),'tracking_attempted_at':s.get('tracking_attempted_at'),
+          'tracking_error':bool(s.get('tracking_error')),
+          'can_refresh':order.status in ('accepted','assembling','shipped') and bool(order.tracking_number)}
     if admin:
         data.update({'external_id':s.get('external_id',''),'package':s.get('package',{}),'error':s.get('error',''),
                      'print_id':s.get('print_id',''),'test':s.get('test',False),'batch_state':s.get('batch_state',''),'batch_name':s.get('batch_name',''),
@@ -122,6 +128,20 @@ def reconcile(order_id,action,external='',number=''):
     return order
 
 
+@transaction.atomic
+def claim_tracking(order_id):
+    order=Order.objects.select_for_update().get(pk=order_id)
+    last=parse_datetime(order.shipment.get('tracking_attempted_at') or '')
+    if last and last>timezone.now()-MANUAL_COOLDOWN:
+        if order.shipment.get('tracking_error') or not order.shipment.get('checked_at'):
+            raise carriers.CarrierError('Недавно запрошено обновление. Повторите через 5 минут.')
+        return order,False
+    order.shipment={**order.shipment,'tracking_attempted_at':timezone.now().isoformat()}
+    order.tracking_due=timezone.now()+TRACK_INTERVAL
+    order.save(update_fields=['shipment','tracking_due'])
+    return order,True
+
+
 def refresh_order(order_id):
     order=Order.objects.get(pk=order_id)
     provider=order.delivery_snapshot.get('service')
@@ -132,18 +152,26 @@ def refresh_order(order_id):
     if external and provider=='cdek' and order.shipment.get('test',False)!=(settings.CDEK_TEST_MODE=='1'):
         raise carriers.CarrierError('Тестовое отправление нельзя проверять в production API.')
     if not carriers.available(provider,tracking=True) and not (provider=='russian_post' and external and not number and carriers.available(provider)):
-        raise carriers.CarrierError('API отслеживания не настроен.')
+        raise carriers.CarrierError('Автоматическое отслеживание не настроено. Используйте ссылку перевозчика.')
+    order,claimed=claim_tracking(order_id)
+    if not claimed:
+        return order
+    provider=order.delivery_snapshot.get('service')
+    external=order.shipment.get('external_id','')
+    number=order.tracking_number
+    if order.status not in ('accepted','assembling','shipped') or not (number or external):
+        raise carriers.CarrierError('Нет активного отправления.')
     try:
         event,new_number=carriers.tracking(provider,external,number)
-        event={k:str(event.get(k,'') or '')[:250] for k in ('code','label','date','location')} | {'delivered':event.get('delivered') is True}
+        event={k:str(event.get(k,'') or '')[:250] for k in ('code','label','date','location','source')} | {'delivered':event.get('delivered') is True}
         if not event['label'] or len(new_number)>100:
             raise carriers.CarrierError('Пустой статус перевозчика.')
     except Exception:
         with transaction.atomic():
             locked=Order.objects.select_for_update().get(pk=order_id)
             if locked.shipment.get('external_id','')==external and locked.tracking_number==number:
-                locked.shipment={**locked.shipment,'error':'Не удалось обновить статус перевозчика.'}
-                locked.tracking_due=timezone.now()+timedelta(minutes=30)
+                locked.shipment={**locked.shipment,'error':'Не удалось обновить статус перевозчика.','tracking_error':True}
+                locked.tracking_due=timezone.now()+TRACK_INTERVAL
                 locked.save(update_fields=['shipment','tracking_due'])
         raise carriers.CarrierError('Не удалось обновить статус перевозчика.') from None
     with transaction.atomic():
@@ -152,11 +180,14 @@ def refresh_order(order_id):
             raise carriers.CarrierError('Отправление изменилось. Обновите страницу.')
         previous=locked.shipment.get('tracking',{})
         changed=event!=previous or new_number!=number
-        locked.shipment={**locked.shipment,'tracking':event,'checked_at':timezone.now().isoformat(),'error':''}
+        history=list(locked.shipment.get('tracking_history',[]))
+        if changed and event not in history:
+            history.append(event)
+        locked.shipment={**locked.shipment,'tracking':event,'tracking_history':history[-100:],'checked_at':timezone.now().isoformat(),'error':'','tracking_error':False}
         locked.tracking_number=new_number
-        locked.tracking_due=timezone.now()+timedelta(minutes=30)
+        locked.tracking_due=timezone.now()+TRACK_INTERVAL
         fields=['shipment','tracking_number','tracking_due']
-        if event['delivered'] and locked.status=='shipped' and not locked.shipment.get('test',False) and not (provider=='cdek' and settings.CDEK_TEST_MODE=='1'):
+        if event['delivered'] and locked.status=='shipped' and not locked.shipment.get('test',False) and not (provider=='cdek' and settings.CDEK_TEST_MODE=='1' and event.get('source')!='17track'):
             locked.status='delivered'
             locked.stock_reserved=False
             locked.tracking_due=None
@@ -181,7 +212,7 @@ def refresh_due():
         try:
             refresh_order(pk)
         except carriers.CarrierError:
-            Order.objects.filter(pk=pk).update(tracking_due=timezone.now()+timedelta(minutes=30))
+            Order.objects.filter(pk=pk).filter(Q(tracking_due__lte=timezone.now())|Q(tracking_due__isnull=True)).update(tracking_due=timezone.now()+TRACK_INTERVAL)
             logger.warning('Carrier tracking unavailable for order %s',pk)
 
 @transaction.atomic

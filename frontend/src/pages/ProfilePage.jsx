@@ -10,7 +10,7 @@ import {useAuth} from '../context/AuthContext';
 import {useShop} from '../context/ShopContext';
 import {isAdmin} from '../utils/authRoutes';
 import {priceLabel} from '../utils/format';
-import {getDelivery,saveDelivery,getOrders,getOrder,cancelOrder} from '../api/profile';
+import {getDelivery,saveDelivery,getOrders,getOrder,cancelOrder,checkTracking} from '../api/profile';
 
 export const stages=[['pending','Новая заявка'],['negotiating','На согласовании'],['accepted','Подтверждён'],['assembling','Собирается'],['shipped','Передан в доставку'],['delivered','Получен']];
 const label=status=>status==='cancelled'?'Отменён':stages.find(([key])=>key===status)?.[1]||'Неизвестный статус';
@@ -36,7 +36,7 @@ function Progress({status}){
  const at=stages.findIndex(([key])=>key===status);
  return <ol className="profile-progress" aria-label="Этапы выполнения заказа">{stages.map(([key,title],i)=><li key={key} className={i<at||status==='delivered'?'done':i===at?'current':''} aria-current={i===at?'step':undefined}><span>{i<at||status==='delivered'?'✓':i+1}</span><small>{title}</small></li>)}</ol>;
 }
-function OrderDetails({owner,id}){
+function OrderDetails({owner,id,onUpdated}){
  const state=useResource(()=>getOrder(owner,id),[owner,id]);
  return <Resource state={state}>{order=><div className="profile-order-details">
  <h3>Состав заказа</h3>{order.items.map((item,i)=><div className="profile-list-row" key={i}><span>{item.name} × {item.quantity}</span><strong>{priceLabel(item.price*item.quantity)}</strong></div>)}
@@ -45,17 +45,20 @@ function OrderDetails({owner,id}){
  {order.payment_details&&<><h3>Реквизиты для оплаты</h3><p style={{whiteSpace:'pre-wrap'}}>{order.payment_details}</p><p>К оплате: {priceLabel(order.amount_due)}. Оплата вне сайта до окончания резерва.</p></>}
  {order.tracking_number&&<p>Трек-номер: <strong>{order.tracking_number}</strong> · <a target="_blank" rel="noreferrer" href={(order.shipment?.provider==='cdek'?'https://www.cdek.ru/ru/tracking/?order_id=':'https://www.pochta.ru/tracking?barcode=')+encodeURIComponent(order.tracking_number)}>Отследить у перевозчика</a></p>}
  {order.shipment?.tracking?.label&&<p>Доставка: {order.shipment.tracking.label} {order.shipment.tracking.location} {order.shipment.checked_at&&' · '+new Date(order.shipment.checked_at).toLocaleString('ru-RU')}</p>}
+ {order.shipment?.history?.length>0&&<details><summary>История перемещения</summary>{[...order.shipment.history].reverse().map((h,i)=><div key={i} className="profile-list-row"><span>{h.label} {h.location}</span><time>{h.date}</time></div>)}</details>}
  <h3>История статусов</h3>{order.history.length?order.history.map((h,i)=><div className="profile-list-row" key={i}><span>{label(h.status)}</span><time>{new Date(h.changed_at).toLocaleString('ru-RU')}</time></div>):<p>Пока нет изменений статуса.</p>}
  </div>}</Resource>;
 }
 function OrderCard({order,owner,onCancelled}){
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function refreshTracking(){if(busy)return;setBusy(true);setError('');try{await checkTracking(owner,order.uuid);onCancelled();}catch(e){setError(e.message);}finally{setBusy(false);}}
  async function cancel(){if(busy||!window.confirm('Отменить заказ №'+order.number+'?'))return;setBusy(true);setError('');try{await cancelOrder(owner,order.uuid);onCancelled();}catch(e){setError(e.message);}finally{setBusy(false);}}
  return <article className="profile-order-card"><header><div><h3>Заказ №{order.number}</h3><p>{date(order.created_at)}</p></div><span className="profile-order-status">{label(order.status)}</span></header>
  <Progress status={order.status}/>
  <p>Оплата: {paymentLabel(order.payment_status)}{order.amount_due!==null&&order.amount_due!==undefined?' · '+priceLabel(order.amount_due):''}</p>
  {order.reserve_until&&['not_invoiced','awaiting'].includes(order.payment_status)&&<p>Резерв до {new Date(order.reserve_until).toLocaleString('ru-RU')}</p>}
  <p className="profile-hint">{order.items.map(i=>i.name+' × '+i.quantity).join(' · ')||'Состав заказа пока не указан'}</p>
+ {order.tracking_number&&<div className="shipment-panel"><p>Трек-номер: {order.tracking_number}</p>{order.shipment?.tracking?.label&&<p>{order.shipment.tracking.label} · {order.shipment.tracking.location}</p>}{order.shipment?.checked_at&&<p className="profile-hint">Последняя проверка: {new Date(order.shipment.checked_at).toLocaleString('ru-RU')}</p>}{order.shipment?.tracking_error&&<p className="profile-hint">Не удалось получить новые данные. Показан последний известный статус.</p>}{order.shipment?.can_refresh&&<button type="button" className="button button--outline" disabled={busy} onClick={refreshTracking}>{busy?'Проверяем…':'Проверить статус сейчас'}</button>}<a href={(order.shipment?.provider==='cdek'?'https://www.cdek.ru/ru/tracking/?order_id=':'https://www.pochta.ru/tracking?barcode=')+encodeURIComponent(order.tracking_number)} target="_blank" rel="noreferrer">Отследить у перевозчика</a></div>}
  <footer><strong>{priceLabel(order.total)}</strong><button type="button" className="button button--outline" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Скрыть подробности':'Подробнее о заказе №'+order.number}</button></footer>
  {order.can_cancel&&<button type="button" className="button button--outline" disabled={busy} onClick={cancel}>Отменить заказ</button>}{error&&<p role="alert" className="profile-warning">{error}</p>}
  {open&&<OrderDetails owner={owner} id={order.uuid}/>}</article>;

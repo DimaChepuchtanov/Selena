@@ -117,6 +117,9 @@ class DeliveryTests(TestCase):
             shipping.refresh_due()
             self.post_action('refresh')
         self.assertEqual(BotMessage.objects.filter(order=self.order).count(),1)
+        current=Order.objects.get(pk=self.order.pk)
+        current.shipment['tracking_attempted_at']=(timezone.now()-timedelta(minutes=6)).isoformat()
+        current.save(update_fields=['shipment'])
         with patch('delivery.carriers.tracking',side_effect=carriers.CarrierError('offline')):
             self.assertEqual(self.post_action('refresh').status_code,409)
         self.order.refresh_from_db()
@@ -216,3 +219,49 @@ class DeliveryTests(TestCase):
             mock.assert_called_once()
         self.order.refresh_from_db()
         self.assertEqual(self.order.shipment['batch_state'],'unknown')
+
+    @override_settings(TRACK17_API_KEY='test-key',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='',CDEK_TEST_MODE='1',TRACK17_CDEK_CODE='123')
+    def test_no_contract_customer_and_admin_share_cooldown(self):
+        Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='TRACK1',shipment={'state':'manual'})
+        url=f'/api/profile/orders/{self.order.pk}/tracking/'
+        event={**EVENT,'delivered':False,'label':'В пути','code':'InTransit','source':'17track'}
+        with patch('delivery.tracking17.lookup',return_value=event) as mock:
+            self.assertEqual(Client().post(url).status_code,401)
+            self.client.force_login(self.other)
+            self.assertEqual(self.client.post(url).status_code,404)
+            self.client.force_login(self.user)
+            r=self.client.post(url)
+            self.assertEqual(r.status_code,200,r.content)
+            self.assertEqual(r.json()['shipment']['tracking']['label'],'В пути')
+            self.assertEqual(len(r.json()['shipment']['history']),1)
+            self.assertEqual(self.post_action('refresh').status_code,200)
+            mock.assert_called_once_with('cdek','TRACK1')
+        self.order.refresh_from_db()
+        self.assertGreater(self.order.tracking_due,timezone.now()+timedelta(hours=3,minutes=59))
+        self.assertLessEqual(self.order.tracking_due,timezone.now()+timedelta(hours=4))
+
+    @override_settings(TRACK17_API_KEY='test-key',TRACK17_POST_CODE='456',POST_TRACKING_LOGIN='',POST_TRACKING_PASSWORD='')
+    def test_17track_post_registration_and_parsing(self):
+        from .tracking17 import lookup
+        missing={'rejected':[{'number':'12345678901234','error':{'code':-18019902}}]}
+        registered={'accepted':[{'number':'12345678901234','carrier':456}]}
+        with patch('delivery.tracking17.call',side_effect=[missing,registered]) as call:
+            self.assertEqual(lookup('russian_post','12345678901234')['code'],'Pending')
+            self.assertEqual(call.call_args.args,('register','12345678901234',456))
+        info={'accepted':[{'number':'12345678901234','carrier':456,'track_info':{'latest_status':{'status':'Delivered'},'latest_event':{'description':'Вручено','location':'Пермь','time_iso':'2026-12-03T12:00:00Z'}}}]}
+        with patch('delivery.tracking17.call',return_value=info) as call:
+            event,num=carriers.tracking('russian_post','','12345678901234')
+            self.assertTrue(event['delivered'])
+            self.assertEqual(event['source'],'17track')
+            self.assertEqual(num,'12345678901234')
+            call.assert_called_once_with('gettrackinfo','12345678901234',456)
+
+    @override_settings(TRACK17_API_KEY='test-key',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='',CDEK_TEST_MODE='1')
+    def test_17track_real_manual_delivery_with_default_test_mode(self):
+        Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='TRACK1',shipment={'state':'manual'})
+        with patch('delivery.tracking17.lookup',return_value={**EVENT,'source':'17track'}):
+            r=self.client.post(f'/api/profile/orders/{self.order.pk}/tracking/')
+            self.assertEqual(r.status_code,200,r.content)
+            self.assertEqual(r.json()['status'],'delivered')
+        self.order.refresh_from_db()
+        self.assertIsNone(self.order.tracking_due)

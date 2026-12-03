@@ -19,5 +19,6 @@ urlpatterns = [
     path('orders/', orders.collection),
     path('orders/checkout/', orders.checkout_preview),
     path('orders/<uuid:order_uuid>/cancel/', orders.cancel),
+    path('orders/<uuid:order_uuid>/tracking/', shipping_api.customer_tracking),
     path('orders/<uuid:order_uuid>/', orders.detail),
 ]

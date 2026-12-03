@@ -124,3 +124,18 @@ def document(request,order_uuid):
     response=HttpResponse(pdf,content_type='application/pdf')
     response['Content-Disposition']='attachment; filename="shipment.pdf"'
     return response
+
+
+@endpoint(['POST'])
+def customer_tracking(request,order_uuid):
+    order=get_object_or_404(Order,pk=order_uuid,user=request.user)
+    if not order.tracking_number or order.status not in ('accepted','assembling','shipped'):
+        return fail('Нет активного отправления.',409)
+    if limited(request,'tracking',20):
+        return fail('Слишком много запросов.',429)
+    try:
+        order=shipping.refresh_order(order.pk)
+    except carriers.CarrierError as exc:
+        return fail(str(exc),409)
+    from orders.api import serialize
+    return JsonResponse(serialize(order,detail=True))
