@@ -103,6 +103,9 @@ def reconcile(order_id,action,external='',number=''):
     else:
         raise carriers.CarrierError('Неизвестное действие.')
     order.save(update_fields=['shipment','tracking_number','tracking_due','updated_at'])
+    if action=='attach' and number:
+        from notifications.service import notify_order
+        notify_order(order,'tracking')
     return order
 
 
@@ -113,9 +116,9 @@ def refresh_order(order_id):
     number=order.tracking_number
     if order.status not in ('accepted','assembling','shipped') or not (number or external):
         raise carriers.CarrierError('Нет активного отправления.')
-    if order.shipment.get('test',False) and settings.CDEK_TEST_MODE!='1':
+    if external and provider=='cdek' and order.shipment.get('test',False)!=(settings.CDEK_TEST_MODE=='1'):
         raise carriers.CarrierError('Тестовое отправление нельзя проверять в production API.')
-    if not carriers.available(provider,tracking=True):
+    if not carriers.available(provider,tracking=True) and not (provider=='russian_post' and external and not number and carriers.available(provider)):
         raise carriers.CarrierError('API отслеживания не настроен.')
     try:
         event,new_number=carriers.tracking(provider,external,number)
@@ -140,7 +143,7 @@ def refresh_order(order_id):
         locked.tracking_number=new_number
         locked.tracking_due=timezone.now()+timedelta(minutes=30)
         fields=['shipment','tracking_number','tracking_due']
-        if event['delivered'] and locked.status=='shipped' and not locked.shipment.get('test',False):
+        if event['delivered'] and locked.status=='shipped' and not locked.shipment.get('test',False) and not (provider=='cdek' and settings.CDEK_TEST_MODE=='1'):
             locked.status='delivered'
             locked.stock_reserved=False
             locked.tracking_due=None
@@ -159,7 +162,7 @@ def refresh_order(order_id):
 def refresh_due():
     if settings.DELIVERY_TRACKING_ENABLED!='1':
         return
-    # At most one external request per worker cycle; existing bot notifications retain priority.
+    # At most one shipment per worker cycle; configured APIs only.
     ids=Order.objects.filter(status__in=['accepted','assembling','shipped']).filter(Q(tracking_due__lte=timezone.now())|Q(tracking_due__isnull=True)).filter(Q(tracking_number__gt='')|Q(shipment__state='registered')).order_by('tracking_due','created_at').values_list('pk',flat=True)[:1]
     for pk in ids:
         try:

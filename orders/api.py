@@ -155,6 +155,8 @@ def admin_detail(request, order_uuid):
         raise InvalidInput('Подтвердите оплату отдельным действием.')
     if 'shipping_cost' in data and not (target == 'accepted' and order.status in ('pending', 'negotiating')):
         raise InvalidInput('Стоимость доставки устанавливается при подтверждении.')
+    if target == 'shipped' and order.shipment.get('state') in ('creating','unknown'):
+        return fail('Сначала сверьте отправление у перевозчика.',409)
     if target == 'cancelled' and shipment_locked(order):
         return fail('Сначала урегулируйте отправление у перевозчика и снимите блокировку.', 409)
     if 'tracking_number' in data:

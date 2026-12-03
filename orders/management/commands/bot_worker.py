@@ -37,7 +37,6 @@ class Command(BaseCommand):
         while True:
             close_old_connections()
             expire_due()
-            refresh_due()
             try:
                 count = poller.poll()
                 if count:
@@ -48,6 +47,7 @@ class Command(BaseCommand):
             for _ in range(5):
                 if not dispatch_one():
                     break
+            refresh_due()
             if options['once']:
                 return
             time.sleep(2 if settings.TELEGRAM_UPDATE_MODE == 'polling' and configured('telegram') else 5)

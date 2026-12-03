@@ -134,10 +134,10 @@ def estimate(provider,address,p):
             return {'cost':int(amount.to_integral_value(rounding=ROUND_CEILING)),'days_min':row.get('period_min'),'days_max':row.get('period_max'),'source':'cdek','test':settings.CDEK_TEST_MODE=='1'}
         if not re.fullmatch(r'[0-9]{6}',settings.POST_ORIGIN_INDEX):
             raise CarrierError('Не указан индекс отправления Почты России.')
-        row=post('/1.0/tariff','POST',{'index-from':int(settings.POST_ORIGIN_INDEX),'index-to':int(address['index']),
+        row=post('/1.0/tariff','POST',{'from-index':int(settings.POST_ORIGIN_INDEX),'to-index':int(address['index']),
                   'mail-type':settings.POST_MAIL_TYPE,'mail-category':settings.POST_MAIL_CATEGORY,'mass':p['weight'],
                   'dimension':{k:p[k] for k in ('length','width','height')},'payment-method':'CASHLESS'})
-        # API amounts are kopecks, including applicable VAT.
+        # API returns the rate and VAT separately, in kopecks.
         amount=Decimal(str(row['total-rate'])) + Decimal(str(row.get('total-vat',0)))
         return {'cost':int((amount/100).to_integral_value(rounding=ROUND_CEILING)),'source':'russian_post','test':False}
     except (KeyError,ValueError,TypeError,ArithmeticError,AttributeError):
@@ -190,7 +190,7 @@ def postal_tracking(number):
         root=ET.fromstring(raw)  # nosec B314
         records=root.findall('.//{*}historyRecord')
         if not records: raise CarrierError('События отслеживания пока отсутствуют.')
-        r=records[-1]
+        r=max(records,key=lambda item:item.findtext('.//{*}OperDate',''))
         code=r.findtext('.//{*}OperType/{*}Id','')
         label=r.findtext('.//{*}OperType/{*}Name','')
         attr=r.findtext('.//{*}OperAttr/{*}Name','')
@@ -214,7 +214,9 @@ def tracking(provider,external_id,number):
     if external_id and not number:
         row=post('/1.0/backlog/'+quote(external_id,safe=''))
         number=str(row.get('barcode') or '')
-    if not number or not available('russian_post',tracking=True):
+    if number and not available('russian_post',tracking=True):
+        return {'code':'NUMBER_ASSIGNED','label':'Присвоен трек-номер','date':'','location':'','delivered':False},number
+    if not number:
         raise CarrierError('Нет трек-номера или доступа к API отслеживания Почты России.')
     return postal_tracking(number)
 
@@ -222,7 +224,8 @@ def cdek_document(external_id, print_id=None):
     from uuid import UUID
     if not print_id:
         result=cdek('/print/orders','POST',{'orders':[{'order_uuid':str(UUID(external_id))}],'copy_count':2})
-        print_id=str(UUID(str(result.get('entity',{}).get('uuid'))))
+        try: print_id=str(UUID(str(result.get('entity',{}).get('uuid'))))
+        except (ValueError,TypeError,AttributeError): raise CarrierError('СДЭК не вернул номер задания печати.') from None
         return print_id,None
     print_id=str(UUID(print_id))
     row=cdek('/print/orders/'+print_id)
