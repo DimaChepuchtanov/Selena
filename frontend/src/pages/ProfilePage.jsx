@@ -1,4 +1,6 @@
 import {useEffect,useState} from 'react';
+import {MessengerSettings} from './MessengerSettings';
+import {paymentLabel} from '../utils/orderLabels';
 import {Link,useSearchParams} from 'react-router';
 import {SiteHeader} from '../components/SiteHeader';
 import {SiteFooter} from '../components/SiteFooter';
@@ -9,10 +11,10 @@ import {isAdmin} from '../utils/authRoutes';
 import {priceLabel} from '../utils/format';
 import {getDelivery,saveDelivery,getOrders,getOrder,cancelOrder} from '../api/profile';
 
-export const stages=[['pending','Ожидает оплаты'],['accepted','Принят'],['assembling','Собирается'],['shipped','Передан в доставку'],['delivered','Получен']];
+export const stages=[['pending','Новая заявка'],['negotiating','На согласовании'],['accepted','Подтверждён'],['assembling','Собирается'],['shipped','Передан в доставку'],['delivered','Получен']];
 const label=status=>status==='cancelled'?'Отменён':stages.find(([key])=>key===status)?.[1]||'Неизвестный статус';
 const date=value=>new Date(value).toLocaleDateString('ru-RU');
-const tabs=[['active','Активные заказы'],['cart','Моя корзина'],['history','История заказов'],['delivery','Данные доставки'],['overview','Обзор']];
+const tabs=[['active','Активные заказы'],['cart','Моя корзина'],['history','История заказов'],['delivery','Данные доставки'],['messengers','Мессенджеры'],['overview','Обзор']];
 const common=[['fio','ФИО получателя',true],['phone','Телефон',true,'tel'],['region','Регион']];
 export const deliveryFields={
  cdek:[...common,['email','Электронная почта',false,'email'],['country','Страна'],['city','Город',true],['postal_code','Почтовый индекс']],
@@ -39,6 +41,7 @@ function OrderDetails({owner,id}){
  <h3>Состав заказа</h3>{order.items.map((item,i)=><div className="profile-list-row" key={i}><span>{item.name} × {item.quantity}</span><strong>{priceLabel(item.price*item.quantity)}</strong></div>)}
  <h3>Доставка</h3>{Object.entries(order.delivery||{}).length?<dl>{Object.entries(order.delivery).map(([key,value])=><div key={key}><dt>{({service:'Служба доставки',fio:'Получатель',phone:'Телефон',address:'Адрес',city:'Город',delivery_point:'Пункт выдачи',index:'Индекс',place:'Населённый пункт',street:'Улица',house:'Дом',room:'Квартира'})[key]||key}</dt><dd>{typeof value==='object'?JSON.stringify(value):String(value)}</dd></div>)}</dl>:<p>Данные доставки не указаны.</p>}
  {order.comment&&<p>Комментарий: {order.comment}</p>}
+ {order.payment_details&&<><h3>Реквизиты для оплаты</h3><p style={{whiteSpace:'pre-wrap'}}>{order.payment_details}</p><p>К оплате: {priceLabel(order.amount_due)}. Оплата вне сайта до окончания резерва.</p></>}
  {order.tracking_number&&<p>Трек-номер: <strong>{order.tracking_number}</strong></p>}
  <h3>История статусов</h3>{order.history.length?order.history.map((h,i)=><div className="profile-list-row" key={i}><span>{label(h.status)}</span><time>{new Date(h.changed_at).toLocaleString('ru-RU')}</time></div>):<p>Пока нет изменений статуса.</p>}
  </div>}</Resource>;
@@ -48,6 +51,8 @@ function OrderCard({order,owner,onCancelled}){
  async function cancel(){if(busy||!window.confirm('Отменить заказ №'+order.number+'?'))return;setBusy(true);setError('');try{await cancelOrder(owner,order.uuid);onCancelled();}catch(e){setError(e.message);}finally{setBusy(false);}}
  return <article className="profile-order-card"><header><div><h3>Заказ №{order.number}</h3><p>{date(order.created_at)}</p></div><span className="profile-order-status">{label(order.status)}</span></header>
  <Progress status={order.status}/>
+ <p>Оплата: {paymentLabel(order.payment_status)}{order.amount_due!==null&&order.amount_due!==undefined?' · '+priceLabel(order.amount_due):''}</p>
+ {order.reserve_until&&['not_invoiced','awaiting'].includes(order.payment_status)&&<p>Резерв до {new Date(order.reserve_until).toLocaleString('ru-RU')}</p>
  <p className="profile-hint">{order.items.map(i=>i.name+' × '+i.quantity).join(' · ')||'Состав заказа пока не указан'}</p>
  <footer><strong>{priceLabel(order.total)}</strong><button type="button" className="button button--outline" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Скрыть подробности':'Подробнее о заказе №'+order.number}</button></footer>
  {order.can_cancel&&<button type="button" className="button button--outline" disabled={busy} onClick={cancel}>Отменить заказ</button>}{error&&<p role="alert" className="profile-warning">{error}</p>}
@@ -90,7 +95,7 @@ function ProfileContent(){
  async function logout(){setBusy(true);setError('');try{await signOut();}catch(e){setError(e.message);setBusy(false);}}
  return <div className="profile-theme"><SiteHeader/><main className="shell profile-main"><header className="profile-intro"><p className="home-section__kicker">ЛИЧНОЕ ПРОСТРАНСТВО</p><h1>Личный <em>кабинет</em></h1><p>Ваши заказы, корзина и данные доставки.</p></header>
  <div className="profile-layout profile-layout--orders"><section className="profile-content" key={tab}>
- {tab==='active'||tab==='history'?<Orders owner={user.uuid} scope={tab}/>:tab==='cart'?<><h2>Моя корзина</h2><CartContents/></>:tab==='delivery'?<Delivery owner={user.uuid}/>:<Overview owner={user.uuid} select={select}/>}
+ {tab==='active'||tab==='history'?<Orders owner={user.uuid} scope={tab}/>:tab==='cart'?<><h2>Моя корзина</h2><CartContents/></>:tab==='delivery'?<Delivery owner={user.uuid}/>:tab==='messengers'?<MessengerSettings owner={user.uuid}/>:<Overview owner={user.uuid} select={select}/>}
  </section><aside className="profile-aside"><div className="profile-avatar" aria-hidden="true">✦</div><h2>{user.email}</h2><p className="profile-meta">Мой аккаунт</p><nav className="profile-nav" aria-label="Разделы профиля">{tabs.map(([key,title])=><button type="button" key={key} aria-pressed={tab===key} className={tab===key?'active':''} onClick={()=>select(key)}>{title}{key==='cart'&&shop.cartCount>0?' · '+shop.cartCount:''}</button>)}</nav>
  {isAdmin(user)&&<Link className="button button--outline" to="/manage">Панель управления</Link>}
  <button type="button" className="button button--outline profile-logout" disabled={busy} onClick={logout}>{busy?'Выходим...':'Выйти из аккаунта'}</button>{error&&<p role="alert">{error}</p>}</aside></div></main><SiteFooter/></div>;

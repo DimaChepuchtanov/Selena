@@ -34,7 +34,7 @@ function Checkout({owner}){
  const fields=service==='cdek'?[...deliveryFields.cdek,mode==='point'?['delivery_point','Код ПВЗ СДЭК',true]:['address','Адрес доставки',true]]:deliveryFields.russian_post;
  function change(key,value){setAddresses(old=>({...old,[service]:{...old?.[service],[key]:value}}));}
  async function submit(e){
-  e.preventDefault();if(guard.current||!quote?.enabled||!quote.items.length||stale)return;
+  e.preventDefault();if(guard.current||!quote?.enabled||!quote.messenger_ready||!quote.items.length||stale)return;
   guard.current=true;setBusy(true);setError('');
   const delivery=Object.fromEntries(fields.map(([key])=>[key,values[key]||'']));if(service==='cdek')delivery.mode=mode;
   const payload=attempt||{token:uuid(),quote:quote.quote,service,delivery,comment};
@@ -47,7 +47,8 @@ function Checkout({owner}){
  return <Layout title="Оформление заказа">
  {shop.error&&<div role="alert" className="profile-warning">{shop.error} <button type="button" onClick={shop.refresh}>Повторить</button></div>}
  {(shop.loading||loading)&&!shop.error?<p role="status">Загружаем заказ...</p>:error&&!quote?<div role="alert" className="profile-warning">{error} <button type="button" onClick={reload}>Повторить</button></div>:quote&&<>
- {!quote.enabled&&<p className="profile-warning">Оформление пока недоступно: доставка и оплата ещё не подключены.</p>}
+ {!quote.enabled&&<p className="profile-warning">Приём заявок пока отключён.</p>}
+ {!quote.messenger_ready&&<div className="profile-warning">Для оформления заявки подтвердите хотя бы один мессенджер. <Link to="/profile?tab=messengers">Подключить мессенджер</Link><button type="button" onClick={reload}>Проверить подключение</button></div>}
  {quote.excluded.length>0&&<p className="profile-warning">Недоступные позиции не включены в заказ и останутся в корзине.</p>}
  {!quote.items.length?<div className="profile-content"><h2>Нет доступных выбранных товаров</h2><Link to="/cart">Вернуться в корзину</Link></div>:
  <form className="checkout-layout" onSubmit={submit}>
@@ -59,11 +60,11 @@ function Checkout({owner}){
  <label className="profile-field"><span>Комментарий к заказу</span><textarea maxLength={1000} value={comment} onChange={e=>setComment(e.target.value)}/></label>
  </fieldset></section>
  <aside className="cart-summary"><h2>Ваш заказ</h2>{quote.items.map(x=><div className="profile-list-row" key={x.id}><span>{x.name} × {x.quantity}</span><strong>{priceLabel(x.price*x.quantity)}</strong></div>)}
- <p className="sz-cart-total">Стоимость товаров: {priceLabel(quote.total)}</p><p className="profile-hint">Стоимость доставки не рассчитана. Оплата не производится. Тестовое оформление.</p>
+ <p className="sz-cart-total">Стоимость товаров: {priceLabel(quote.total)}</p><p className="profile-hint">Администратор согласует стоимость доставки и отправит реквизиты в подтверждённый мессенджер. Оплата вне сайта. Резерв на 24 часа.</p>
  {error&&<p role="alert" className="profile-warning">{error}</p>}
  {stale&&<button type="button" className="button button--outline" onClick={reload}>Обновить расчёт</button>}
  {attempt&&!busy&&<p className="profile-hint">Ответ не получен. Повторите тот же запрос, чтобы не создать дубликат.</p>}
- <button className="button button--gold" type="submit" disabled={busy||stale||!quote.enabled||shop.busy||!!shop.error}>{busy?'Оформляем…':attempt?'Повторить оформление':'Подтвердить заказ'}</button>
+ <button className="button button--gold" type="submit" disabled={busy||stale||!quote.enabled||!quote.messenger_ready||shop.busy||!!shop.error}>{busy?'Оформляем…':attempt?'Повторить оформление':'Отправить заявку'}</button>
  <Link className="button button--outline" to="/cart">Вернуться в корзину</Link>{attempt&&!busy&&<Link to="/profile?tab=active">Проверить мои заказы</Link>}</aside></form>}
  </>}
  </Layout>;
@@ -72,5 +73,5 @@ export function OrderSuccessPage(){const {user}=useAuth(),{id}=useParams();retur
 function Success({owner,id}){
  const [order,setOrder]=useState(null),[error,setError]=useState('');
  useEffect(()=>{let active=true;getOrder(owner,id).then(o=>{if(active)setOrder(o);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[owner,id]);
- return <Layout title="Ваш заказ"><section className="profile-content checkout-success">{error?<p role="alert">{error}</p>:!order?<p role="status">Загружаем заказ…</p>:<><h2>Заказ №{order.number}</h2><p>Заказ сохранён. Стоимость товаров: {priceLabel(order.total)}.</p><p>Это тестовое оформление. Оплата не произведена.</p></>}<Link className="button button--gold" to="/profile?tab=active">Мои заказы</Link></section></Layout>;
+ return <Layout title="Ваш заказ"><section className="profile-content checkout-success">{error?<p role="alert">{error}</p>:!order?<p role="status">Загружаем заказ…</p>:<><h2>Заказ №{order.number}</h2><p>Заявка получена. Стоимость товаров: {priceLabel(order.total)}.</p><p>Администратор свяжется с вами через подтверждённый мессенджер. Не переводите деньги до согласования заказа. Резерв действует 24 часа.</p></>}<Link className="button button--gold" to="/profile?tab=active">Мои заказы</Link></section></Layout>;
 }

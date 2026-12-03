@@ -21,3 +21,7 @@ export const cartApi={
 export const getCheckout=owner=>profileRequest('orders/checkout/',{owner});
 export const submitOrder=(owner,payload)=>profileRequest('orders/',{owner,method:'POST',payload});
 export const cancelOrder=(owner,id)=>profileRequest('orders/'+encodeURIComponent(id)+'/cancel/',{owner,method:'POST',payload:{}});
+
+export const getMessengers=owner=>profileRequest('messengers/',{owner});
+export const messengerAction=(owner,provider,payload)=>profileRequest('messengers/'+provider+'/',{owner,method:'POST',payload});
+export const unlinkMessenger=(owner,provider)=>profileRequest('messengers/'+provider+'/',{owner,method:'DELETE'});
