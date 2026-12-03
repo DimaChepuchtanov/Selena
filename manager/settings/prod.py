@@ -76,3 +76,6 @@ VK_BOT_TOKEN = os.environ.get('VK_BOT_TOKEN', '')
 VK_GROUP_ID = os.environ.get('VK_GROUP_ID', '')
 VK_CALLBACK_SECRET = os.environ.get('VK_CALLBACK_SECRET', '')
 VK_CALLBACK_CONFIRMATION = os.environ.get('VK_CALLBACK_CONFIRMATION', '')
+
+TELEGRAM_ADMIN_ID = os.environ.get('TELEGRAM_ADMIN_ID', '')
+VK_ADMIN_ID = os.environ.get('VK_ADMIN_ID', '')

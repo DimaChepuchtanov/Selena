@@ -9,7 +9,12 @@ from django.test import Client, TestCase, TransactionTestCase, override_settings
 from cart.models import CartItem
 from catalog.models import ProductCard, ProductCatalog
 from identity.models import Role
-from orders.models import Order, OrderStatusHistory
+from orders.models import Order, OrderStatusHistory, MessengerLink, SellerPayment, BotMessage, LinkChallenge
+from django.utils import timezone
+from datetime import timedelta
+from unittest.mock import patch
+from orders.api import expire_due
+from notifications.service import dispatch_one
 
 
 ORDERS = '/api/profile/orders/'
@@ -45,6 +50,9 @@ class CheckoutTests(TestCase):
         cls.other = users.create_user(login='checkout-other@example.com', password='test-only-pass')
         cls.admin = users.create_user(login='checkout-admin@example.com', password='test-only-pass',
                                       role=Role.objects.get(role=Role.RoleChoices.ADMIN))
+        MessengerLink.objects.create(user=cls.user, provider='telegram', external_id='101')
+        MessengerLink.objects.create(user=cls.other, provider='vk', external_id='102')
+        SellerPayment.objects.create(pk=1, details='Test seller account')
         cls.product = ProductCard.objects.create(name='Checkout deck', describe='', price=1000, stock=5,
                                                  catalog=ProductCatalog.objects.get(code='cards'), is_published=True)
         cls.extra = ProductCard.objects.create(name='Checkout pouch', describe='', price=200, stock=5,
@@ -139,8 +147,10 @@ class CheckoutTests(TestCase):
         url = f'/api/manage/orders/{order.pk}/'
         product_url = f'/api/manage/products/{self.product.pk}/'
         self.assertEqual(self.admin_client.delete(product_url).status_code, 409)
-        for target in ('accepted', 'assembling'):
-            self.assertEqual(self.admin_client.patch(url, {'status': target}, content_type='application/json').status_code, 200)
+        self.assertEqual(self.admin_client.patch(url, {'status': 'accepted', 'shipping_cost': 350}, content_type='application/json').status_code, 200)
+        self.assertEqual(self.admin_client.patch(url, {'status': 'assembling'}, content_type='application/json').status_code, 409)
+        self.assertEqual(self.admin_client.patch(url, {'payment_action': 'paid'}, content_type='application/json').status_code, 200)
+        self.assertEqual(self.admin_client.patch(url, {'status': 'assembling'}, content_type='application/json').status_code, 200)
         self.assertEqual(cancel(self.client, order).status_code, 409)
         for _ in range(2):
             self.assertEqual(self.admin_client.patch(url, {'status': 'cancelled'}, content_type='application/json').status_code, 200)
@@ -152,7 +162,9 @@ class CheckoutTests(TestCase):
     def test_shipped_cannot_cancel_and_admin_search(self):
         order = self.make_order()
         url = f'/api/manage/orders/{order.pk}/'
-        for target in ('accepted', 'assembling', 'shipped'):
+        self.assertEqual(self.admin_client.patch(url, {'status': 'accepted', 'shipping_cost': 0}, content_type='application/json').status_code, 200)
+        self.assertEqual(self.admin_client.patch(url, {'payment_action': 'paid'}, content_type='application/json').status_code, 200)
+        for target in ('assembling', 'shipped'):
             self.assertEqual(self.admin_client.patch(url, {'status': target}, content_type='application/json').status_code, 200)
         self.assertEqual(cancel(self.client, order).status_code, 409)
         self.assertEqual(self.admin_client.patch(url, {'status': 'cancelled'}, content_type='application/json').status_code, 409)
@@ -172,6 +184,52 @@ class CheckoutTests(TestCase):
             self.assertFalse(self.client.get(ORDERS+'checkout/').json()['enabled'])
             self.assertEqual(submit(self.client, data).status_code, 403)
         self.assertFalse(Order.objects.exists())
+
+    def test_required_messenger_and_manual_invoice(self):
+        add(self.client, self.product)
+        data = payload(self.client)
+        MessengerLink.objects.filter(user=self.user).update(active=False)
+        self.assertFalse(self.client.get(ORDERS+'checkout/').json()['messenger_ready'])
+        self.assertEqual(submit(self.client, data).status_code, 409)
+        MessengerLink.objects.filter(user=self.user).update(active=True)
+        response = submit(self.client, data)
+        self.assertEqual(response.status_code, 201)
+        order = Order.objects.get(pk=response.json()['uuid'])
+        self.assertEqual(order.payment_status, 'not_invoiced')
+        self.assertNotIn('payment_details', response.json())
+        self.assertEqual(BotMessage.objects.filter(order=order).count(), 1)
+        self.assertNotIn('Test seller account', BotMessage.objects.get(order=order).text)
+        url = f'/api/manage/orders/{order.pk}/'
+        self.assertEqual(self.admin_client.patch(url, {'status':'accepted'}, content_type='application/json').status_code, 400)
+        self.assertEqual(self.admin_client.patch(url, {'status':'accepted','shipping_cost':350}, content_type='application/json').status_code, 200)
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, 'awaiting')
+        self.assertEqual(order.shipping_cost, 350)
+        self.assertTrue(BotMessage.objects.filter(order=order,text__contains='Test seller account').exists())
+        self.assertEqual(self.client.get(ORDERS+f'{order.pk}/').json()['amount_due'], 1350)
+        self.assertEqual(self.admin_client.patch(url, {'payment_action':'paid'}, content_type='application/json').status_code, 200)
+        self.assertEqual(cancel(self.client, order).json()['payment_status'], 'refund_pending')
+        self.assertEqual(self.admin_client.patch(url, {'payment_action':'refunded'}, content_type='application/json').json()['payment_status'], 'refunded')
+
+    def test_expiry_releases_once_and_paid_reservation_survives(self):
+        order = self.make_order()
+        self.assertTrue(timezone.now()+timedelta(hours=23, minutes=59)<order.reserve_until<=timezone.now()+timedelta(hours=24))
+        Order.objects.filter(pk=order.pk).update(reserve_until=timezone.now()-timedelta(seconds=1))
+        self.assertEqual(expire_due(), 1)
+        self.assertEqual(expire_due(), 0)
+        order.refresh_from_db()
+        self.assertEqual(order.status,'cancelled')
+        self.assertEqual(order.payment_status,'void')
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock,5)
+        paid = self.make_order()
+        url = f'/api/manage/orders/{paid.pk}/'
+        self.assertEqual(self.admin_client.patch(url, {'status':'accepted','shipping_cost':0}, content_type='application/json').status_code,200)
+        self.assertEqual(self.admin_client.patch(url, {'payment_action':'paid'}, content_type='application/json').status_code,200)
+        Order.objects.filter(pk=paid.pk).update(reserve_until=timezone.now()-timedelta(seconds=1))
+        self.assertEqual(expire_due(),0)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock,3)
 
     def test_other_account_cannot_use_quote(self):
         add(self.client, self.product)
@@ -194,6 +252,7 @@ class ConcurrentCheckoutTests(TransactionTestCase):
         for index in range(2):
             user = get_user_model().objects.create_user(login=f'race{index}@example.com',
                                                         password='test-only-pass', role=role)
+            MessengerLink.objects.create(user=user, provider='telegram', external_id=str(1000+index))
             client = Client()
             client.force_login(user)
             self.assertEqual(add(client, self.product).status_code, 200)
@@ -218,3 +277,91 @@ class ConcurrentCheckoutTests(TransactionTestCase):
         self.product.refresh_from_db()
         self.assertEqual(self.product.stock, 0)
         self.assertEqual(Order.objects.count(), 1)
+
+@override_settings(TELEGRAM_BOT_TOKEN='test-token', TELEGRAM_BOT_USERNAME='test_bot',
+                   TELEGRAM_WEBHOOK_SECRET='test-secret', VK_BOT_TOKEN='test-token',
+                   VK_GROUP_ID='123', VK_CALLBACK_SECRET='test-secret', VK_CALLBACK_CONFIRMATION='test-confirm')
+class MessengerTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        users = get_user_model().objects
+        cls.user = users.create_user(login='bot-one@example.com', password='test-only-pass')
+        cls.other = users.create_user(login='bot-two@example.com', password='test-only-pass')
+        cls.admin = users.create_user(login='bot-admin@example.com', password='test-only-pass',
+                                      role=Role.objects.get(role=Role.RoleChoices.ADMIN))
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def telegram(self, text, event=1, uid=1001, secret='test-secret'):
+        return Client().post('/api/bots/telegram/', {'update_id':event,'message':{
+            'from':{'id':uid},'chat':{'id':uid,'type':'private'},'text':text}},
+            content_type='application/json', HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=secret)
+
+    def vk(self, text, event='event-1', uid=2001):
+        return Client().post('/api/bots/vk/', {'type':'message_new','group_id':123,'secret':'test-secret',
+            'event_id':event,'object':{'message':{'from_id':uid,'peer_id':uid,'text':text}}},
+            content_type='application/json')
+
+    def connect(self, provider):
+        url = '/api/profile/messengers/'+provider+'/'
+        result = self.client.post(url, {'action':'start'}, content_type='application/json')
+        self.assertEqual(result.status_code, 200)
+        token = result.json()['token']
+        hook = self.telegram if provider=='telegram' else self.vk
+        self.assertEqual(hook('/link '+token).status_code, 200)
+        message = BotMessage.objects.get(secret=True,provider=provider)
+        code = message.text.split(': ')[1].split('.')[0]
+        self.assertFalse(MessengerLink.objects.filter(user=self.user).exists())
+        response = self.client.post(url, {'action':'verify','token':token,'code':code}, content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.client.post(url, {'action':'verify','token':token,'code':code}, content_type='application/json').status_code,409)
+        self.assertFalse(LinkChallenge.objects.exists())
+
+    def test_telegram_binding_duplicate_callback_and_chat(self):
+        self.assertEqual(self.telegram('/start',secret='wrong').status_code,403)
+        self.connect('telegram')
+        self.assertEqual(self.telegram('/support Test chat',event=2).status_code,200)
+        self.assertEqual(self.telegram('/support Test chat',event=2).status_code,200)
+        self.assertEqual(BotMessage.objects.filter(direction='in').count(),1)
+        link = MessengerLink.objects.get(user=self.user)
+        url = f'/api/manage/orders/conversations/{link.pk}/'
+        self.assertEqual(self.client.get(url).status_code,403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(url,{'text':'Reply'},content_type='application/json').status_code,200)
+        rows = self.client.get(url).json()['results']
+        self.assertTrue(any(x['text']=='Test chat' for x in rows))
+        self.assertTrue(any(x['text']=='Reply' for x in rows))
+
+    def test_vk_binding_and_owned_status(self):
+        self.connect('vk')
+        Order.objects.create(user=self.other,number='OTHER-ORDER')
+        self.assertEqual(self.vk('/status OTHER-ORDER',event='event-2').status_code,200)
+        self.assertEqual(BotMessage.objects.latest('pk').text,'Заказ не найден. Используйте /orders.')
+        self.assertEqual(Client().post('/api/bots/vk/',{'type':'confirmation','group_id':123,'secret':'test-secret'},content_type='application/json').content,b'test-confirm')
+
+    def test_worker_retry_and_skip_unlinked(self):
+        link = MessengerLink.objects.create(user=self.user,provider='telegram',external_id='123')
+        row = BotMessage.objects.create(link=link,provider='telegram',external_id='123',text='Test',next_attempt=timezone.now())
+        with patch('notifications.service.transport', side_effect=RuntimeError('temporary')) as transport:
+            self.assertTrue(dispatch_one())
+            transport.assert_called_once()
+        row.refresh_from_db()
+        self.assertEqual(row.state,'queued')
+        self.assertEqual(row.attempts,1)
+        BotMessage.objects.filter(pk=row.pk).update(next_attempt=timezone.now())
+        MessengerLink.objects.filter(pk=link.pk).update(active=False)
+        with patch('notifications.service.transport') as transport:
+            self.assertTrue(dispatch_one())
+            transport.assert_not_called()
+        row.refresh_from_db()
+        self.assertEqual(row.state,'skipped')
+
+    def test_challenge_cannot_be_confirmed_by_another_account(self):
+        url='/api/profile/messengers/telegram/'
+        token=self.client.post(url,{'action':'start'},content_type='application/json').json()['token']
+        self.telegram('/link '+token)
+        code=BotMessage.objects.get(secret=True).text.split(': ')[1].split('.')[0]
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(url,{'action':'verify','token':token,'code':code},content_type='application/json').status_code,409)
+        self.assertFalse(MessengerLink.objects.exists())

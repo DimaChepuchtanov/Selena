@@ -18,7 +18,7 @@ class Command(BaseCommand):
             close_old_connections()
             expire_due()
             LinkChallenge.objects.filter(expires_at__lte=timezone.now()).delete()
-            for _ in range(20):
+            for _ in range(5):
                 if not dispatch_one():
                     break
             if options['once']:

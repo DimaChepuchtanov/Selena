@@ -90,7 +90,7 @@ def webhook(request, provider):
     except InvalidInput:
         return fail('Некорректный запрос.')
     if provider == 'vk':
-        if not isinstance(data.get('secret'), str) or not hmac.compare_digest(data['secret'], settings.VK_CALLBACK_SECRET) or str(data.get('group_id')) != settings.VK_GROUP_ID:
+        if not isinstance(data.get('secret'), str) or not data['secret'].isascii() or not hmac.compare_digest(data['secret'], settings.VK_CALLBACK_SECRET) or str(data.get('group_id')) != settings.VK_GROUP_ID:
             return fail('Доступ запрещён.', 403)
         if data.get('type') == 'confirmation':
             return HttpResponse(settings.VK_CALLBACK_CONFIRMATION, content_type='text/plain')

@@ -62,6 +62,8 @@ services:
       VK_GROUP_ID: ${VK_GROUP_ID:-}
       VK_CALLBACK_SECRET: ${VK_CALLBACK_SECRET:-}
       VK_CALLBACK_CONFIRMATION: ${VK_CALLBACK_CONFIRMATION:-}
+      TELEGRAM_ADMIN_ID: ${TELEGRAM_ADMIN_ID:-}
+      VK_ADMIN_ID: ${VK_ADMIN_ID:-}
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:
@@ -101,6 +103,8 @@ services:
       VK_GROUP_ID: ${VK_GROUP_ID:-}
       VK_CALLBACK_SECRET: ${VK_CALLBACK_SECRET:-}
       VK_CALLBACK_CONFIRMATION: ${VK_CALLBACK_CONFIRMATION:-}
+      TELEGRAM_ADMIN_ID: ${TELEGRAM_ADMIN_ID:-}
+      VK_ADMIN_ID: ${VK_ADMIN_ID:-}
     depends_on:
       db-init:
         condition: service_completed_successfully

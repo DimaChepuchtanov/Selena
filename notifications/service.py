@@ -74,6 +74,10 @@ def notify_order(order, event):
         text = status_text(order)
         if order.payment_status == 'refund_pending':
             text += ' Администратор согласует возврат средств.'
+    if event == 'created':
+        for provider, external in [('telegram', settings.TELEGRAM_ADMIN_ID), ('vk', settings.VK_ADMIN_ID)]:
+            if external.isascii() and external.isdigit():
+                enqueue(provider, external, f'Новая заявка № {order.number}. Откройте админку: {settings.FRONTEND_ORIGIN}/manage/orders', dedupe=f'admin:{provider}:{order.pk}')
     for link in active_links(order.user):
         enqueue(link.provider, link.external_id, text, link=link, order=order,
                 dedupe=f'order:{order.pk}:{event}:{order.updated_at.isoformat()}:{link.pk}')
@@ -101,6 +105,7 @@ def inbound(provider, external_id, text):
     if not link:
         enqueue(provider, external_id, 'Подключите аккаунт в личном кабинете Selena. Отправьте /link и одноразовый ключ.')
         return
+    invoice_order = None
     if command in ('/start', '/help'):
         reply = 'Команды: /orders — активные заказы, /status НОМЕР — статус, /payment НОМЕР — реквизиты, /support ТЕКСТ — продавцу. Обычные сообщения также передаются продавцу.'
     elif command == '/orders':
@@ -114,6 +119,7 @@ def inbound(provider, external_id, text):
             reply = status_text(order)
             if command == '/payment' and order.payment_status == 'awaiting' and order.reserve_until and order.reserve_until > timezone.now():
                 reply += '\n' + order.payment_details + '\nНазначение: оплата заказа ' + order.number
+                invoice_order = order
     else:
         content = arg.strip() if command == '/support' else text.strip()
         if not content:
@@ -122,7 +128,8 @@ def inbound(provider, external_id, text):
             BotMessage.objects.create(link=link, provider=provider, external_id=external_id, text=content[:3900],
                                       direction='in', state='received', next_attempt=timezone.now())
             reply = 'Сообщение передано продавцу.'
-    enqueue(provider, external_id, reply, link=link)
+    enqueue(provider, external_id, reply, link=link, order=invoice_order,
+            dedupe=f'query:accepted:{secrets.token_hex(16)}' if invoice_order else None)
 
 
 def transport(message):
@@ -153,12 +160,13 @@ def dispatch_one():
         state='queued', direction='out', next_attempt__lte=timezone.now()).order_by('id').first()
     if not message:
         return False
-    if message.link_id and not MessengerLink.objects.select_for_update().filter(pk=message.link_id, active=True).exists():
+    invoice = message.order_id and ':accepted:' in (message.dedupe or '')
+    invoice_current = not invoice or Order.objects.select_for_update().filter(pk=message.order_id, status='accepted', payment_status='awaiting', reserve_until__gt=timezone.now()).exists()
+    if not invoice_current:
+        message.state = 'skipped'
+    elif message.link_id and not MessengerLink.objects.select_for_update().filter(pk=message.link_id, active=True).exists():
         message.state = 'skipped'
     elif message.secret and not LinkChallenge.objects.filter(pk=message.dedupe.split(':')[1], expires_at__gt=timezone.now()).exists():
-        message.state = 'skipped'
-    elif message.order_id and ':accepted:' in (message.dedupe or '') and not Order.objects.select_for_update().filter(
-            pk=message.order_id, status='accepted', payment_status='awaiting', reserve_until__gt=timezone.now()).exists():
         message.state = 'skipped'
     else:
         try:
