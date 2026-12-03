@@ -365,3 +365,35 @@ class MessengerTests(TestCase):
         self.client.force_login(self.other)
         self.assertEqual(self.client.post(url,{'action':'verify','token':token,'code':code},content_type='application/json').status_code,409)
         self.assertFalse(MessengerLink.objects.exists())
+
+    def test_status_and_payment_command_only_for_owner_and_current_invoice(self):
+        link = MessengerLink.objects.create(user=self.user,provider='telegram',external_id='1001')
+        order = Order.objects.create(user=self.user,number='OWN-ORDER',status='accepted',total=1000,
+                                     shipping_cost=350,payment_status='awaiting',payment_details='Test bank details',
+                                     reserve_until=timezone.now()+timedelta(hours=1))
+        self.assertEqual(self.telegram('/orders',event=10).status_code,200)
+        self.assertIn('OWN-ORDER',BotMessage.objects.latest('pk').text)
+        self.assertEqual(self.telegram('/status OWN-ORDER',event=11).status_code,200)
+        self.assertIn('1350',BotMessage.objects.latest('pk').text)
+        self.assertEqual(self.telegram('/payment OWN-ORDER',event=12).status_code,200)
+        invoice=BotMessage.objects.latest('pk')
+        self.assertIn('Test bank details',invoice.text)
+        self.assertEqual(invoice.order_id,order.pk)
+        BotMessage.objects.exclude(pk=invoice.pk).update(state='sent')
+        Order.objects.filter(pk=order.pk).update(payment_status='paid')
+        with patch('notifications.service.transport') as transport:
+            self.assertTrue(dispatch_one())
+            transport.assert_not_called()
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.state,'skipped')
+        self.assertEqual(self.telegram('/payment OWN-ORDER',event=13).status_code,200)
+        self.assertNotIn('Test bank details',BotMessage.objects.latest('pk').text)
+
+    def test_synthetic_browser_identity_is_never_sent(self):
+        link=MessengerLink.objects.create(user=self.user,provider='telegram',external_id='synthetic-browser')
+        row=BotMessage.objects.create(link=link,provider='telegram',external_id=link.external_id,text='Test',next_attempt=timezone.now())
+        with patch('notifications.service.transport') as transport:
+            self.assertTrue(dispatch_one())
+            transport.assert_not_called()
+        row.refresh_from_db()
+        self.assertEqual(row.state,'skipped')

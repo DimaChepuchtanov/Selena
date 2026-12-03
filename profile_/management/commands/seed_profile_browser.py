@@ -19,7 +19,7 @@ class Command(BaseCommand):
         buyer = user_model.objects.create_user(login='profile-browser@example.com', password=password)
         other = user_model.objects.create_user(login='profile-other@example.com', password=password)
         # Isolated UI test only; no real messages are sent. Live linking is tested separately.
-        MessengerLink.objects.create(user=other, provider='telegram', external_id='999999999')
+        MessengerLink.objects.create(user=other, provider='telegram', external_id='synthetic-browser')
         catalog = ProductCatalog.objects.get(code='cards')
         product = ProductCard.objects.create(name='Profile browser deck', describe='Test deck', price=1000,
                                              stock=5, catalog=catalog, is_published=True)

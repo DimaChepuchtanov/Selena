@@ -162,7 +162,7 @@ def dispatch_one():
         return False
     invoice = message.order_id and ':accepted:' in (message.dedupe or '')
     invoice_current = not invoice or Order.objects.select_for_update().filter(pk=message.order_id, status='accepted', payment_status='awaiting', reserve_until__gt=timezone.now()).exists()
-    if not invoice_current:
+    if not invoice_current or not message.external_id.isascii() or not message.external_id.isdigit():
         message.state = 'skipped'
     elif message.link_id and not MessengerLink.objects.select_for_update().filter(pk=message.link_id, active=True).exists():
         message.state = 'skipped'
