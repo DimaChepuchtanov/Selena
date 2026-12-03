@@ -500,4 +500,4 @@ class MessengerTests(TestCase):
             text=format_order(order,event=event)
             self.assertIn('6 960 ₽',text)
             self.assertNotIn('Hidden details',text)
-            self.assertIn('\\n\\n',text)
+            self.assertIn('\n\n',text)

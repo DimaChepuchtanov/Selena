@@ -54,7 +54,7 @@ def format_order(order,event=None,invoice=False,detail=False):
     if event=='delivery' and order.status=='delivered':
         title=HEADLINES['delivered']
     if invoice:
-        title='💳 Реквизиты для оплаты'
+        title='✅ Заказ подтверждён — к оплате' if event=='accepted' else '💳 Реквизиты для оплаты'
     lines=[title,'',f'Заказ № {order.number}',f'Статус: {stage}',f'Оплата: {PAYMENT.get(order.payment_status,"Уточняется")}']
     if detail or event=='created':
         items=list(order.items.all()[:9])
@@ -74,6 +74,9 @@ def format_order(order,event=None,invoice=False,detail=False):
         if provider: lines.append(provider)
         city=d.get('city') or d.get('place')
         if city: lines.append(str(city)[:100])
+        if detail or event=='created':
+            address=', '.join(str(d[k])[:100] for k in ('index','street','house','corpus','building','room','delivery_point','point_address','address') if d.get(k))
+            if address: lines.append(address[:320])
         if order.tracking_number: lines.append('Трек-номер: '+order.tracking_number)
         if t.get('label'): lines.append(str(t['label'])[:250])
         if t.get('location'): lines.append('Местоположение: '+str(t['location'])[:120])
@@ -110,7 +113,8 @@ def list_orders(user,scope,page):
     rows=[]
     for i,order in enumerate(orders[:5],page*5+1):
         icon,stage=STAGES.get(order.status,('📦','Заказ'))
-        lines.extend([f'{i}. {short_number(order)}',f'{icon} {stage} · {money(order.total+(order.shipping_cost or 0))}',''])
+        amount=money(order.total+order.shipping_cost) if order.shipping_cost is not None else money(order.total)+' + доставка'
+        lines.extend([f'{i}. {short_number(order)}',f'{icon} {stage} · {amount}',''])
         rows.append([button(f'Подробнее · {short_number(order)}','detail:'+order.pk.hex)])
     nav=[]
     if page: nav.append(button('← Назад',scope+':'+str(page-1)))
