@@ -65,6 +65,25 @@ services:
       retries: 10
       start_period: 25s
     security_opt: ["no-new-privileges:true"]
+  bot-worker:
+    image: selena-prod-backend
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      target: backend
+    env_file: [.env.production]
+    environment:
+      DJANGO_SETTINGS_MODULE: manager.settings.prod
+      PG_HOST: db
+      PG_PORT: "5432"
+      PG_SSLMODE: prefer
+      SELENA_INTERNAL_DB: "1"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    command: ["python", "manage.py", "bot_worker"]
+    security_opt: ["no-new-privileges:true"]
   frontend:
     image: selena-prod-frontend
     build:
