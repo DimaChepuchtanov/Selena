@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from catalog.models import ProductCatalog, ProductCard
-from orders.models import Order, OrderItem
+from orders.models import Order, OrderItem, MessengerLink
 
 class Command(BaseCommand):
     help = 'Create synthetic profile browser-test data (CI development stack only).'
@@ -17,7 +17,9 @@ class Command(BaseCommand):
             raise CommandError('Missing ephemeral test password.')
         user_model = get_user_model()
         buyer = user_model.objects.create_user(login='profile-browser@example.com', password=password)
-        user_model.objects.create_user(login='profile-other@example.com', password=password)
+        other = user_model.objects.create_user(login='profile-other@example.com', password=password)
+        # Isolated UI test only; no real messages are sent. Live linking is tested separately.
+        MessengerLink.objects.create(user=other, provider='telegram', external_id='999999999')
         catalog = ProductCatalog.objects.get(code='cards')
         product = ProductCard.objects.create(name='Profile browser deck', describe='Test deck', price=1000,
                                              stock=5, catalog=catalog, is_published=True)

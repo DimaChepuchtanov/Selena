@@ -30,7 +30,7 @@ with sync_playwright() as p:
     page.get_by_label('Комментарий к заказу').fill('Test checkout')
     page.set_viewport_size({'width': 390, 'height': 844})
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
-    page.get_by_role('button', name='Подтвердить заказ').click()
+    page.get_by_role('button', name='Отправить заявку').click()
     expect(page.get_by_role('heading', name='Ваш заказ')).to_be_visible()
     page.get_by_role('link', name='Мои заказы').click()
     expect(page.get_by_role('button', name='Отменить заказ')).to_be_visible()

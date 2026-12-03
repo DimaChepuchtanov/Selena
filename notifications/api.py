@@ -96,15 +96,22 @@ def webhook(request, provider):
             return HttpResponse(settings.VK_CALLBACK_CONFIRMATION, content_type='text/plain')
         if data.get('type') != 'message_new':
             return HttpResponse('ok')
-        message = data.get('object', {}).get('message', {})
+        obj = data.get('object')
+        message = obj.get('message', {}) if isinstance(obj, dict) else {}
+        if not isinstance(message, dict):
+            return HttpResponse('ok')
         external_id = message.get('from_id')
         if type(external_id) is not int or external_id <= 0 or message.get('peer_id') != external_id:
             return HttpResponse('ok')
         event_id = str(data.get('event_id') or f'{external_id}:{message.get("id") or message.get("conversation_message_id")}')
     else:
         message = data.get('message', {})
-        external_id = message.get('from', {}).get('id')
-        chat = message.get('chat', {})
+        if not isinstance(message, dict):
+            return JsonResponse({'ok': True})
+        sender, chat = message.get('from'), message.get('chat')
+        if not isinstance(sender, dict) or not isinstance(chat, dict):
+            return JsonResponse({'ok': True})
+        external_id = sender.get('id')
         if type(external_id) is not int or external_id <= 0 or chat.get('type') != 'private' or chat.get('id') != external_id:
             return JsonResponse({'ok': True})
         if type(data.get('update_id')) is not int:

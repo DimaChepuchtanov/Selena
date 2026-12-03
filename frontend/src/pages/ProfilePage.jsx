@@ -52,7 +52,7 @@ function OrderCard({order,owner,onCancelled}){
  return <article className="profile-order-card"><header><div><h3>Заказ №{order.number}</h3><p>{date(order.created_at)}</p></div><span className="profile-order-status">{label(order.status)}</span></header>
  <Progress status={order.status}/>
  <p>Оплата: {paymentLabel(order.payment_status)}{order.amount_due!==null&&order.amount_due!==undefined?' · '+priceLabel(order.amount_due):''}</p>
- {order.reserve_until&&['not_invoiced','awaiting'].includes(order.payment_status)&&<p>Резерв до {new Date(order.reserve_until).toLocaleString('ru-RU')}</p>
+ {order.reserve_until&&['not_invoiced','awaiting'].includes(order.payment_status)&&<p>Резерв до {new Date(order.reserve_until).toLocaleString('ru-RU')}</p>}
  <p className="profile-hint">{order.items.map(i=>i.name+' × '+i.quantity).join(' · ')||'Состав заказа пока не указан'}</p>
  <footer><strong>{priceLabel(order.total)}</strong><button type="button" className="button button--outline" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Скрыть подробности':'Подробнее о заказе №'+order.number}</button></footer>
  {order.can_cancel&&<button type="button" className="button button--outline" disabled={busy} onClick={cancel}>Отменить заказ</button>}{error&&<p role="alert" className="profile-warning">{error}</p>}

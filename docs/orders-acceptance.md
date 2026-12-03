@@ -23,3 +23,5 @@
 8. На тестовой БД проверить истечение резерва через команду python manage.py bot_worker --once.
 
 CI: backend, frontend, production-settings, dependency-audit, vps-production-smoke. Docker-smoke не используется. Реальные вызовы Telegram/VK требуют токенов, регистрации webhook и сетевой доступности; автотесты используют синтетические события и подмену транспорта.
+
+Для старого локального Playwright сценария orders.browser.py тестовая команда seed_profile_browser создаёт синтетическую привязку; не запускайте worker с реальными токенами в тестовой БД. Живое подключение проверяется отдельно по инструкции выше.
