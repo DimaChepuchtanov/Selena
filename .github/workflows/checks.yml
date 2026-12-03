@@ -2,7 +2,7 @@ name: Selena checks
 
 on:
   push:
-    branches: [create-catalog, dev, prod-setting, vps-production]
+    branches: [create-catalog, dev, main, prod-setting, vps-production]
   pull_request:
     branches: [create-catalog, dev, main]
 

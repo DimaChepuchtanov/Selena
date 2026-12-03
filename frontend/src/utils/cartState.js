@@ -22,3 +22,9 @@ export function cartChanges(before,after){
  const old=new Map(before.map(i=>[i.id,i]));
  return after.some(i=>old.has(i.id)&&(old.get(i.id).price!==i.price||old.get(i.id).stock!==i.stock||old.get(i.id).available!==i.available));
 }
+
+// Apply a pending selection without changing quantity, price or the authoritative array.
+export function applySelection(items,ids,selected){
+ const chosen=new Set(ids);
+ return items.map(i=>chosen.has(i.id)?{...i,selected}:i);
+}
