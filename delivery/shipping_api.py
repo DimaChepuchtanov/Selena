@@ -71,6 +71,10 @@ def admin_shipment(request,order_uuid):
             return JsonResponse({'available':True,'package':p,**carriers.estimate(order.delivery_snapshot.get('service'),order.delivery_snapshot,p)})
         if action=='create':
             order=shipping.create_shipment(order_uuid,data.get('package'))
+        elif action=='batch':
+            if data.get('confirmed') is not True:
+                raise InvalidInput('Подтвердите формирование партии.')
+            order=shipping.create_post_batch(order_uuid,data.get('sending_date'))
         elif action=='refresh':
             order=shipping.refresh_order(order_uuid)
         elif action in ('attach','release'):

@@ -193,3 +193,26 @@ class DeliveryTests(TestCase):
         r=self.post_action('attach',confirmed=True,external_id='123',tracking_number='12345678901234')
         self.assertEqual(r.status_code,200,r.content)
         self.assertEqual(r.json()['tracking_number'],'12345678901234')
+
+    @override_settings(POST_TOKEN='test-token',POST_USER_KEY='test-key',POST_ORIGIN_INDEX='614000')
+    def test_post_batch_assigns_barcode_and_does_not_repeat(self):
+        Order.objects.filter(pk=self.order.pk).update(delivery_snapshot={'service':'russian_post'},shipment={'state':'registered','external_id':'123'})
+        day=timezone.localdate().isoformat()
+        with patch('delivery.carriers.post_batch',return_value='batch-1') as mock,patch('delivery.carriers.tracking',return_value=({'code':'NUMBER_ASSIGNED','label':'Присвоен трек-номер','date':'','location':'','delivered':False},'12345678901234')):
+            r=self.post_action('batch',confirmed=True,sending_date=day)
+            self.assertEqual(r.status_code,200,r.content)
+            self.assertEqual(r.json()['tracking_number'],'12345678901234')
+            self.assertEqual(r.json()['shipment']['batch_name'],'batch-1')
+            self.assertEqual(self.post_action('batch',confirmed=True,sending_date=day).status_code,409)
+            mock.assert_called_once_with('123',day)
+
+    @override_settings(POST_TOKEN='test-token',POST_USER_KEY='test-key')
+    def test_post_batch_timeout_blocks_replay(self):
+        Order.objects.filter(pk=self.order.pk).update(delivery_snapshot={'service':'russian_post'},shipment={'state':'registered','external_id':'123'})
+        day=timezone.localdate().isoformat()
+        with patch('delivery.carriers.post_batch',side_effect=TimeoutError) as mock:
+            self.assertEqual(self.post_action('batch',confirmed=True,sending_date=day).status_code,409)
+            self.assertEqual(self.post_action('batch',confirmed=True,sending_date=day).status_code,409)
+            mock.assert_called_once()
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.shipment['batch_state'],'unknown')

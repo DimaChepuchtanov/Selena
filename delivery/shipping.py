@@ -21,7 +21,7 @@ def shipment_public(order, admin=False):
           'provider':order.delivery_snapshot.get('service','')}
     if admin:
         data.update({'external_id':s.get('external_id',''),'package':s.get('package',{}),'error':s.get('error',''),
-                     'print_id':s.get('print_id',''),'test':s.get('test',False),
+                     'print_id':s.get('print_id',''),'test':s.get('test',False),'batch_state':s.get('batch_state',''),'batch_name':s.get('batch_name',''),
                      'can_create':settings.DELIVERY_CREATE_ENABLED=='1' and carriers.available(data['provider'])})
     return data
 
@@ -81,6 +81,11 @@ def reconcile(order_id,action,external='',number=''):
     if order.status in ('cancelled','delivered') or (order.status=='shipped' and action!='attach'):
         raise carriers.CarrierError('Заказ закрыт или уже передан в доставку.')
     state=order.shipment.get('state')
+    if order.shipment.get('batch_state')=='creating':
+        from django.utils.dateparse import parse_datetime
+        started=parse_datetime(order.shipment.get('batch_started_at',''))
+        if started and started>timezone.now()-timedelta(minutes=5):
+            raise carriers.CarrierError('Формирование партии ещё выполняется.')
     if state=='creating':
         from django.utils.dateparse import parse_datetime
         started=parse_datetime(order.shipment.get('started_at',''))
@@ -100,6 +105,8 @@ def reconcile(order_id,action,external='',number=''):
         if order.delivery_snapshot.get('service')=='russian_post' and external and not external.isdigit():
             raise carriers.CarrierError('ID Почты России должен быть числовым.')
         order.shipment={**order.shipment,'state':'registered' if external else 'manual','external_id':external,'error':''}
+        if order.shipment.get('batch_state') in ('creating','unknown') and number:
+            order.shipment['batch_state']='registered'
         order.tracking_number=number
         order.tracking_due=timezone.now()
     elif action=='release':
@@ -176,3 +183,47 @@ def refresh_due():
         except carriers.CarrierError:
             Order.objects.filter(pk=pk).update(tracking_due=timezone.now()+timedelta(minutes=30))
             logger.warning('Carrier tracking unavailable for order %s',pk)
+
+@transaction.atomic
+def claim_batch(order_id,sending_date):
+    from datetime import date
+    order=Order.objects.select_for_update().get(pk=order_id)
+    if settings.DELIVERY_CREATE_ENABLED!='1' or not carriers.available('russian_post'):
+        raise carriers.CarrierError('Создание отправлений отключено.')
+    if order.delivery_snapshot.get('service')!='russian_post' or order.shipment.get('state')!='registered' or not order.shipment.get('external_id') or order.tracking_number:
+        raise carriers.CarrierError('Нужен новый заказ Почты России без трек-номера.')
+    if order.status not in ('accepted','assembling') or order.payment_status!='paid':
+        raise carriers.CarrierError('Сначала подтвердите оплату.')
+    if order.shipment.get('batch_state'):
+        raise carriers.CarrierError('Партия уже сформирована или результат неизвестен. Сверьте кабинет Почты.')
+    try:
+        day=date.fromisoformat(sending_date)
+    except (TypeError,ValueError):
+        raise carriers.CarrierError('Укажите дату сдачи в формате ГГГГ-ММ-ДД.') from None
+    if not timezone.localdate()<=day<=timezone.localdate()+timedelta(days=30):
+        raise carriers.CarrierError('Дата сдачи должна быть в ближайшие 30 дней.')
+    order.shipment={**order.shipment,'batch_state':'creating','batch_started_at':timezone.now().isoformat()}
+    order.save(update_fields=['shipment','updated_at'])
+    return order.shipment['external_id']
+
+
+def create_post_batch(order_id,sending_date):
+    external=claim_batch(order_id,sending_date)
+    try:
+        name=carriers.post_batch(external,sending_date)
+    except Exception:
+        with transaction.atomic():
+            order=Order.objects.select_for_update().get(pk=order_id)
+            order.shipment={**order.shipment,'batch_state':'unknown','error':'Результат формирования партии неизвестен. Сверьте кабинет Почты России.'}
+            order.save(update_fields=['shipment','updated_at'])
+        raise carriers.CarrierError('Результат формирования партии неизвестен. Повтор запрещён.') from None
+    with transaction.atomic():
+        order=Order.objects.select_for_update().get(pk=order_id)
+        order.shipment={**order.shipment,'batch_state':'registered','batch_name':name,'error':''}
+        order.tracking_due=timezone.now()
+        order.save(update_fields=['shipment','tracking_due','updated_at'])
+    # The barcode is assigned by the carrier, not manufactured by Selena.
+    try:
+        return refresh_order(order_id)
+    except carriers.CarrierError:
+        return Order.objects.get(pk=order_id)

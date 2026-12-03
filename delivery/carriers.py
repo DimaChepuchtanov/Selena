@@ -171,6 +171,8 @@ def create(order,p):
         if not external:
             raise CarrierError('СДЭК не вернул идентификатор. Проверьте личный кабинет перевозчика.')
         return str(external),str(result.get('entity',{}).get('cdek_number') or '')
+    if settings.POST_MAIL_CATEGORY not in ('ORDINARY','SIMPLE'):
+        raise CarrierError('Допускается только отправление без наложенного платежа.')
     data={'order-num':order.number,'address-type-to':'DEFAULT','recipient-name':a['fio'],'index-to':int(a['index']),
           'region-to':a.get('region',''),'place-to':a['place'],'street-to':a['street'],'house-to':a['house'],
           'tel-address':int(re.sub(r'[^0-9]','',a['phone'])),'mail-type':settings.POST_MAIL_TYPE,
@@ -217,7 +219,10 @@ def tracking(provider,external_id,number):
         code=r.get('code','')
         return {'code':code,'label':r.get('name') or code,'date':r.get('date_time',''),'location':r.get('city',''),'delivered':code=='DELIVERED'},str(entity.get('cdek_number') or number)
     if external_id and not number:
-        row=post('/1.0/backlog/'+quote(external_id,safe=''))
+        try:
+            row=post('/1.0/shipment/'+quote(external_id,safe=''))
+        except CarrierError:
+            row=post('/1.0/backlog/'+quote(external_id,safe=''))
         number=str(row.get('barcode') or row.get('bar-code') or '')
     if number and not available('russian_post',tracking=True):
         return {'code':'NUMBER_ASSIGNED','label':'Присвоен трек-номер','date':'','location':'','delivered':False},number
@@ -253,3 +258,12 @@ def post_document(external_id):
     if not pdf.startswith(b'%PDF-'):
         raise CarrierError('Почта России не вернула PDF.')
     return pdf
+
+def post_batch(external_id,sending_date):
+    if not external_id.isdigit():
+        raise CarrierError('Некорректный ID заказа Почты России.')
+    row=post('/1.0/user/shipment','POST',[int(external_id)],{'sending-date':sending_date,'use-online-balance':'false'})
+    batches=row.get('batches') or []
+    if len(batches)!=1 or row.get('errors') or not batches[0].get('batch-name'):
+        raise CarrierError('Почта России не подтвердила партию.')
+    return str(batches[0]['batch-name'])[:100]
