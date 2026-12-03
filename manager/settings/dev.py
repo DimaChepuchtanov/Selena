@@ -20,3 +20,6 @@ CSRF_TRUSTED_ORIGINS = [
 # Django legacy routes redirect to the React application.
 import os
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173").rstrip("/")
+
+# Checkout is for development/acceptance until delivery and payment are integrated.
+ORDER_CHECKOUT_ENABLED = True

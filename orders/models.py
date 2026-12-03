@@ -8,10 +8,18 @@ class Order(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='orders')
     status = models.CharField(max_length=24, choices=[('pending','Ожидает оплаты'),('accepted','Принят'),('assembling','Собирается'),('shipped','Передан в доставку'),('delivered','Получен'),('cancelled','Отменён')], default='pending')
     total = models.PositiveBigIntegerField(default=0)
+    checkout_token = models.UUIDField(null=True, blank=True)
+    checkout_fingerprint = models.CharField(max_length=64, blank=True, default='')
+    stock_reserved = models.BooleanField(default=False)
+    customer_comment = models.CharField(max_length=1000, blank=True, default='')
     delivery_snapshot = models.JSONField(default=dict)
     tracking_number = models.CharField(max_length=100, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'checkout_token'], name='order_unique_checkout_token')]
 
 
 class OrderItem(models.Model):

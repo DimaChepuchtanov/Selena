@@ -10,5 +10,7 @@ urlpatterns = [
     path('delivery/', delivery.collection),
     path('delivery/<str:service>/', delivery.item),
     path('orders/', orders.collection),
+    path('orders/checkout/', orders.checkout_preview),
+    path('orders/<uuid:order_uuid>/cancel/', orders.cancel),
     path('orders/<uuid:order_uuid>/', orders.detail),
 ]

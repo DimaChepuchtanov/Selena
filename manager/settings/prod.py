@@ -64,3 +64,6 @@ sslmode = os.environ.get("PG_SSLMODE", "require" if remote_db else "prefer")
 if remote_db and sslmode not in {"require", "verify-ca", "verify-full"}:
     raise RuntimeError("Remote PostgreSQL requires PG_SSLMODE=require, verify-ca or verify-full")
 DATABASES["default"]["OPTIONS"] = {"sslmode": sslmode}
+
+# Never accept real orders before delivery and payment integrations are ready.
+ORDER_CHECKOUT_ENABLED = False
