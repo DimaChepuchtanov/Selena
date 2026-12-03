@@ -154,6 +154,9 @@ jobs:
           USE_HTTPS=0
           TRUST_PROXY_SSL_HEADER=0
           HSTS_SECONDS=0
+          ORDER_CHECKOUT_ENABLED=1
+          DELIVERY_CREATE_ENABLED=0
+          CDEK_PUBLIC_TRACKING_ENABLED=0
           EOF
       - name: Validate production Compose and PostgreSQL healthcheck
         run: |
@@ -188,6 +191,18 @@ jobs:
           status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Host: example.test" -b /tmp/prod-cookies "$BASE/api/manage/me/")
           test "$status" = "403"
           docker compose --env-file .env.production -f compose.prod.yml exec -T web python manage.py check --deploy --fail-level ERROR
+      - name: Install browser acceptance dependencies
+        run: |
+          python3 -m pip install --user playwright Pillow
+          python3 -m playwright install --with-deps chromium
+      - name: Full production-image browser acceptance
+        env:
+          SELENA_E2E_URL: http://example.test:8080
+          SELENA_RELEASE_TEST_PASSWORD: ReleaseTestOnly-2026!long
+        run: |
+          echo '127.0.0.1 example.test' | sudo tee -a /etc/hosts
+          docker compose --env-file .env.production -f compose.prod.yml exec -T -e SELENA_RELEASE_TEST_PASSWORD web python manage.py shell -c "import os; from identity.models import User, Role; from orders.models import MessengerLink; p=os.environ['SELENA_RELEASE_TEST_PASSWORD']; User.objects.create_user(login='release-admin@example.test',password=p,role=Role.objects.get(role=Role.RoleChoices.ADMIN)); buyer=User.objects.create_user(login='release-buyer@example.test',password=p); MessengerLink.objects.create(user=buyer,provider='telegram',external_id='synthetic-browser')"
+          python3 frontend/tests/release.browser.py
       - name: Dump container status and logs for diagnostics
         if: always()
         run: |

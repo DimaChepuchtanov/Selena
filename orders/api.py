@@ -159,6 +159,7 @@ def admin_detail(request, order_uuid):
         return fail('Сначала сверьте отправление у перевозчика.',409)
     if target == 'cancelled' and shipment_locked(order):
         return fail('Сначала урегулируйте отправление у перевозчика и снимите блокировку.', 409)
+    tracking_changed = False
     if 'tracking_number' in data:
         tracking = data['tracking_number']
         if not isinstance(tracking, str) or len(tracking) > 100:
@@ -167,7 +168,8 @@ def admin_detail(request, order_uuid):
             return fail('Заказ закрыт.', 409)
         if tracking.strip() != order.tracking_number and shipment_locked(order):
             return fail('Трек-номер управляется перевозчиком. Используйте раздел доставки.', 409)
-        if tracking.strip() != order.tracking_number:
+        tracking_changed = tracking.strip() != order.tracking_number
+        if tracking_changed:
             order.shipment = {'state':'manual'} if tracking.strip() else {}
             order.tracking_due = timezone.now() if tracking.strip() else None
         order.tracking_number = tracking.strip()
@@ -208,6 +210,6 @@ def admin_detail(request, order_uuid):
         OrderStatusHistory.objects.create(order=order, status=target, changed_by=request.user)
         event = target
     order.save(update_fields=['status','tracking_number','stock_reserved','payment_status','shipping_cost','payment_details','shipment','tracking_due','updated_at'])
-    if event or 'tracking_number' in data:
+    if event or tracking_changed:
         notify_order(order, event or 'tracking')
     return JsonResponse(serialize(order, detail=True, admin=True))

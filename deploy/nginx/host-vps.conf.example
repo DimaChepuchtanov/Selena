@@ -1,10 +1,23 @@
 # Host nginx example for Ubuntu/Debian VPS; install an HTTPS certificate via Certbot.
 # Replace example.ru before enabling. This first-stage config listens on HTTP only.
+limit_req_zone $binary_remote_addr zone=selena_auth:10m rate=10r/m;
 server {
     listen 80;
     listen [::]:80;
     server_name example.ru www.example.ru;
     client_max_body_size 20m;
+    # Repeat this location in the final HTTPS server if Certbot creates a separate block.
+    location ~ ^/user/(auth|reg)/?$ {
+        limit_req zone=selena_auth burst=10 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 60s;
+    }
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_http_version 1.1;
