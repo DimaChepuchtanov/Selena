@@ -244,7 +244,7 @@ class DeliveryTests(TestCase):
     @override_settings(CDEK_PUBLIC_TRACKING_ENABLED='1',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='',CDEK_TEST_MODE='1')
     def test_public_cdek_request_and_parsing(self):
         # Synthetic candidate shape; not an assertion about the live endpoint contract.
-        payload={'data':{'track':'1234567890','statuses':[{'code':'DELIVERED','name':'Вручено','dateTime':'2026-12-03T12:00:00+03:00','city':'Пермь'},{'code':'IN_TRANSIT','name':'В пути','dateTime':'2026-12-01T12:00:00+03:00'}]}}
+        payload={'success':True,'code':200,'data':{'track':'1234567890','statuses':[{'code':'DELIVERED','name':'Вручено','dateTime':'2026-12-03T12:00:00+03:00','city':'Пермь'},{'code':'IN_TRANSIT','name':'В пути','dateTime':'2026-12-01T12:00:00+03:00'}]}}
         with patch('delivery.carriers.request',return_value=payload) as mock:
             event,number=carriers.tracking('cdek','','1234567890')
             self.assertTrue(event['delivered'])
@@ -252,7 +252,7 @@ class DeliveryTests(TestCase):
             self.assertEqual(number,'1234567890')
             self.assertEqual(mock.call_args.args[0],'https://www.cdek.ru/api-site/track/info/?track=1234567890&locale=ru&token=&phone=')
         from delivery.providers.cdek import parse
-        for invalid in ({'error':'authorization required'}, {'data':{'track':'99999','statuses':payload['data']['statuses']}}, {'data':{'unknown':True}}):
+        for invalid in ({'error':'authorization required'}, {'code':200,'data':{'track':'99999','statuses':payload['data']['statuses']}}, {'code':200,'data':{'unknown':True}}):
             with self.assertRaises(carriers.CarrierError):
                 parse(invalid,'1234567890')
 
@@ -285,3 +285,44 @@ class DeliveryTests(TestCase):
         with patch('delivery.carriers.request') as mock:
             self.assertEqual(self.post_action('refresh').status_code,409)
             mock.assert_not_called()
+
+    def test_public_cdek_response_code_and_current_status(self):
+        from delivery.providers.cdek import parse
+        number='1234567890'
+        not_found={'success':False,'code':404,'error':[{'message':'Заказ не найден','code':'cant_determine_order'}],'data':None}
+        with self.assertRaisesMessage(carriers.CarrierError,'заказ не найден (404)'):
+            parse(not_found,number)
+        for code in (201,400,403,429,500,None,'200',True):
+            with self.subTest(code=code), self.assertRaises(carriers.CarrierError):
+                parse({'code':code,'data':{'status':'В пути'}},number)
+        for data in (None,{}, {'unknown':True}, {'fio':'Получатель','address':'Адрес'}):
+            with self.subTest(data=data), self.assertRaises(carriers.CarrierError):
+                parse({'code':200,'data':data},number)
+        event=parse({'success':True,'code':200,'data':{'status':'В пути','fio':'Не передавать','address':'Не передавать'}},number)
+        self.assertEqual(event['label'],'В пути')
+        self.assertEqual(event['date'],'')
+        self.assertFalse(event['delivered'])
+        self.assertNotIn('fio',event)
+        self.assertNotIn('address',event)
+        event=parse({'code':200,'data':{'status':{'code':'DELIVERED','name':'Вручено'}}},number)
+        self.assertTrue(event['delivered'])
+        event=parse({'code':200,'data':{'status':'Не вручено','statuses':[{'code':'DELIVERED','name':'Вручено','date':'2026-12-03'}]}},number)
+        self.assertEqual(event['label'],'Не вручено')
+        self.assertFalse(event['delivered'])
+
+    @override_settings(CDEK_PUBLIC_TRACKING_ENABLED='1',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='')
+    def test_public_cdek_not_found_preserves_previous_status(self):
+        previous={**EVENT,'delivered':False,'label':'В пути','source':'cdek_public'}
+        Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='1234567890',shipment={'state':'manual','tracking':previous,'tracking_history':[previous],'checked_at':(timezone.now()-timedelta(hours=4)).isoformat()})
+        not_found={'success':False,'code':404,'error':[{'message':'Заказ не найден','code':'cant_determine_order'}],'data':None}
+        with patch('delivery.carriers.request',return_value=not_found):
+            r=self.client.post(f'/api/profile/orders/{self.order.pk}/tracking/')
+            self.assertEqual(r.status_code,409,r.content)
+            self.assertIn('404',r.json()['detail'])
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status,'shipped')
+        self.assertEqual(self.order.shipment['tracking'],previous)
+        self.assertEqual(self.order.shipment['tracking_history'],[previous])
+        self.assertTrue(self.order.shipment['tracking_error'])
+        self.assertEqual(BotMessage.objects.filter(order=self.order).count(),0)
+        self.assertGreater(self.order.tracking_due,timezone.now()+timedelta(hours=3,minutes=59))

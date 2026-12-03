@@ -39,47 +39,61 @@ def parse_timestamp(value):
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
+def status_event(row, current=False):
+    if not isinstance(row,dict):
+        return None
+    status=row.get('status') or row.get('currentStatus') or row.get('current_status')
+    nested=status if isinstance(status,dict) else {}
+    code=field(row,('statusCode','status_code','code')) or field(nested,('code','statusCode','status_code'))
+    label=field(nested,('name','label','description','title','statusName','status_name'))
+    label=label or field(row,('statusName','status_name','statusText','status_text','statusLabel'))
+    if not label and isinstance(status,str):
+        label=status.strip()
+    if not label and (not current or code):
+        label=field(row,('name','label','description','title'))
+    date=field(row,('date_time','dateTime','date','timestamp','time')) or field(nested,('date_time','dateTime','date','timestamp','time'))
+    city=field(row,('city','location','cityName','city_name')) or field(nested,('city','location','cityName','city_name'))
+    if not city and isinstance(row.get('city'),dict):
+        city=field(row['city'],('name',))
+    if not label:
+        return None
+    # A response code 200 means a successful lookup, not a delivered parcel.
+    # Only an explicit carrier delivery code completes the shop order.
+    return {'code':code,'label':label,'date':date,'location':city,
+            'delivered':code.upper()=='DELIVERED','source':'cdek_public'}
+
+
 def parse(payload,number):
-    if not isinstance(payload,dict) or payload.get('success') is False or payload.get('error') or payload.get('errors'):
-        raise CarrierError('СДЭК не вернул доступные сведения об отправлении.')
-    root=payload
-    for key in ('data','result','entity'):
-        child=root.get(key)
-        if isinstance(child,dict):
-            root=child
-            break
-    if root.get('error') or root.get('errors') or root.get('success') is False:
-        raise CarrierError('СДЭК не вернул доступные сведения об отправлении.')
+    if not isinstance(payload,dict):
+        raise CarrierError('Ошибка отслеживания СДЭК: некорректный ответ.')
+    response_code=payload.get('code')
+    if type(response_code) is not int or response_code!=200:
+        if response_code==404:
+            raise CarrierError('Ошибка отслеживания СДЭК: заказ не найден (404).')
+        suffix=f' (код {response_code})' if type(response_code) is int and 100<=response_code<=599 else ''
+        raise CarrierError('Ошибка отслеживания СДЭК'+suffix+'.')
+    if payload.get('success') is False or payload.get('error') or payload.get('errors'):
+        raise CarrierError('Ошибка отслеживания СДЭК: противоречивый ответ.')
+    root=payload.get('data')
+    if not isinstance(root,dict) or not root or root.get('error') or root.get('errors') or root.get('success') is False:
+        raise CarrierError('Ошибка отслеживания СДЭК: отсутствуют данные отправления.')
     returned=field(root,('track','trackNumber','trackingNumber','cdek_number','cdekNumber'))
     if returned and returned!=number:
         raise CarrierError('Ответ СДЭК относится к другому отправлению.')
-    # Only recognized structured status arrays. Do not extract arbitrary text
-    # from HTML, recipient information or unrecognized nested fields.
+    # Prefer the current status in data, even when there is no timestamp
+    # or history. Only use recognized status fields; never expose raw data.
+    event=status_event(root,current=True)
+    if event:
+        return event
     rows=next((root[k] for k in ('statuses','history','trackingHistory','trackingEvents','events') if isinstance(root.get(k),list) and root[k]),None)
-    if rows is None:
-        raise CarrierError('Формат ответа сайта СДЭК не подтверждён или нет событий.')
     events=[]
-    for row in rows:
-        if not isinstance(row,dict):
-            continue
-        status=row.get('status')
-        status=status if isinstance(status,dict) else {}
-        code=field(row,('code','statusCode','status_code')) or field(status,('code',))
-        label=field(row,('name','label','description','statusName','status_name')) or field(status,('name','label','description')) or field(row,('status',))
-        date=field(row,('date_time','dateTime','date','timestamp','time'))
-        when=parse_timestamp(date)
-        city=field(row,('city','location','cityName','city_name'))
-        if not city and isinstance(row.get('city'),dict):
-            city=field(row['city'],('name',))
-        if not label or not when:
-            continue
-        # Mark delivered only for an explicit delivery code, not substrings
-        # such as "не вручено", "готов к выдаче" or "возвращено".
-        event={'code':code,'label':label,'date':date,'location':city,
-               'delivered':code.upper()=='DELIVERED','source':'cdek_public'}
-        events.append((when,event))
+    for row in rows or []:
+        event=status_event(row)
+        when=parse_timestamp(event['date']) if event else None
+        if when:
+            events.append((when,event))
     if not events:
-        raise CarrierError('СДЭК не вернул распознаваемые события с датой.')
+        raise CarrierError('Ошибка отслеживания СДЭК: код 200, но статус не распознан.')
     events.sort(key=lambda item:item[0])
     return events[-1][1]
 
