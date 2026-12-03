@@ -1,0 +1,2 @@
+export const orderTitles={pending:'Новая заявка',negotiating:'На согласовании',accepted:'Подтверждён',assembling:'Собирается',shipped:'Передан в доставку',delivered:'Получен',cancelled:'Отменён'};
+export const paymentLabel=value=>({legacy:'Не зарегистрирована',not_invoiced:'Не выставлена',awaiting:'Ожидается',paid:'Оплачено',void:'Отменена',refund_pending:'Ожидается возврат',refunded:'Возвращено'})[value]||'Неизвестно';

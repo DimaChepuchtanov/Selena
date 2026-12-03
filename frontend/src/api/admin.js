@@ -25,6 +25,11 @@ async function call(path, { method = 'GET', payload, signal } = {}) {
 export const adminApi = {
   me: () => call('/me/'),
   orders: () => call('/orders/'),
+  paymentSettings: () => call('/orders/payment-settings/'),
+  savePaymentSettings: details => call('/orders/payment-settings/',{method:'PUT',payload:{details}}),
+  conversations: () => call('/orders/conversations/'),
+  conversation: id => call('/orders/conversations/'+id+'/'),
+  sendMessage: (id,text) => call('/orders/conversations/'+id+'/',{method:'POST',payload:{text}}),
   updateOrder: (id,payload) => call('/orders/'+encodeURIComponent(id)+'/',{method:'PATCH',payload}),
   catalogs: () => call('/catalogs/'),
   products: () => call('/products/'),

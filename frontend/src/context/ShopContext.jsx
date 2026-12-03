@@ -138,8 +138,9 @@ export function ShopProvider({children}){
   },true);
  }
  function addToCart(p,n=1){setCartOpen(true);return mutate('add',p.id,n,p);}
+ function orderChanged(){if(owner){signalChange(owner);return refresh();}}
  function toggleFavorite(id){setFavorites(old=>{const next=old.includes(id)?old.filter(x=>x!==id):[...old,id];write(guestKey,{...read(guestKey,{}),favorites:next});return next;});}
  const cart=pendingSelection?.scope===scope?applySelection(visible.cart,pendingSelection.ids,pendingSelection.selected):visible.cart,chosen=selectedItems(cart);
- return <Context.Provider value={{cart,cartOpen,setCartOpen,favorites,toggleFavorite,addToCart,removeFromCart:id=>mutate('delete',id),changeQuantity:(id,n)=>mutate('delta',id,n),selectItems:(ids,selected)=>mutate('select',ids,selected),clearCart:()=>mutate('clear'),refresh,cartCount:cart.reduce((n,i)=>n+i.quantity,0),total:cartTotal(cart),selectedTotal:selectedTotal(cart),selectedCount:chosen.reduce((n,i)=>n+i.quantity,0),loading:visible.loading,error:visible.error,notice:visible.notice,busy,canEdit:scope!=='unavailable'&&!visible.loading&&!busy}}>{children}</Context.Provider>;
+ return <Context.Provider value={{cart,cartOpen,setCartOpen,favorites,toggleFavorite,addToCart,removeFromCart:id=>mutate('delete',id),changeQuantity:(id,n)=>mutate('delta',id,n),selectItems:(ids,selected)=>mutate('select',ids,selected),clearCart:()=>mutate('clear'),refresh,orderChanged,cartCount:cart.reduce((n,i)=>n+i.quantity,0),total:cartTotal(cart),selectedTotal:selectedTotal(cart),selectedCount:chosen.reduce((n,i)=>n+i.quantity,0),loading:visible.loading,error:visible.error,notice:visible.notice,busy,canEdit:scope!=='unavailable'&&!visible.loading&&!busy}}>{children}</Context.Provider>;
 }
 export const useShop=()=>useContext(Context);

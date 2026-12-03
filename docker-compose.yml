@@ -55,6 +55,15 @@ services:
       PG_USER: ${PG_USER:-selena}
       PG_PASSWORD: ${PG_PASSWORD:-change-me}
       SECRET_KEY: ${SECRET_KEY:?Add SECRET_KEY to .env}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      VK_BOT_TOKEN: ${VK_BOT_TOKEN:-}
+      VK_GROUP_ID: ${VK_GROUP_ID:-}
+      VK_CALLBACK_SECRET: ${VK_CALLBACK_SECRET:-}
+      VK_CALLBACK_CONFIRMATION: ${VK_CALLBACK_CONFIRMATION:-}
+      TELEGRAM_ADMIN_ID: ${TELEGRAM_ADMIN_ID:-}
+      VK_ADMIN_ID: ${VK_ADMIN_ID:-}
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:
@@ -72,6 +81,36 @@ services:
       timeout: 5s
       retries: 6
       start_period: 30s
+
+  bot-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    restart: unless-stopped
+    environment:
+      DJANGO_SETTINGS_MODULE: manager.settings.dev
+      PG_HOST: db
+      PG_PORT: "5432"
+      PG_DATABASE: ${PG_DATABASE:-selena}
+      PG_USER: ${PG_USER:-selena}
+      PG_PASSWORD: ${PG_PASSWORD:-change-me}
+      SECRET_KEY: ${SECRET_KEY:?Add SECRET_KEY to .env}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      VK_BOT_TOKEN: ${VK_BOT_TOKEN:-}
+      VK_GROUP_ID: ${VK_GROUP_ID:-}
+      VK_CALLBACK_SECRET: ${VK_CALLBACK_SECRET:-}
+      VK_CALLBACK_CONFIRMATION: ${VK_CALLBACK_CONFIRMATION:-}
+      TELEGRAM_ADMIN_ID: ${TELEGRAM_ADMIN_ID:-}
+      VK_ADMIN_ID: ${VK_ADMIN_ID:-}
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    volumes:
+      - .:/app
+    command: ["python", "manage.py", "bot_worker"]
 
   frontend:
     build:
