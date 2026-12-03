@@ -374,7 +374,7 @@ class MessengerTests(TestCase):
         self.assertEqual(self.telegram('/orders',event=10).status_code,200)
         self.assertIn('OWN-ORDER',BotMessage.objects.latest('pk').text)
         self.assertEqual(self.telegram('/status OWN-ORDER',event=11).status_code,200)
-        self.assertIn('1350',BotMessage.objects.latest('pk').text)
+        self.assertIn('1 350 ₽',BotMessage.objects.latest('pk').text)
         self.assertEqual(self.telegram('/payment OWN-ORDER',event=12).status_code,200)
         invoice=BotMessage.objects.latest('pk')
         self.assertIn('Test bank details',invoice.text)
@@ -424,3 +424,80 @@ class MessengerTests(TestCase):
             with self.assertRaises(RuntimeError):
                 poller.poll()
         self.assertEqual(poller.offset,51)
+
+    def test_bot_order_buttons_owner_and_callback_dedupe(self):
+        MessengerLink.objects.create(user=self.user,provider='telegram',external_id='1001')
+        own=Order.objects.create(user=self.user,number='OWN-BUTTON',status='assembling',total=6960,payment_status='paid')
+        other=Order.objects.create(user=self.other,number='OTHER-BUTTON',total=9999)
+        self.telegram('/orders',event=100)
+        listed=BotMessage.objects.latest('pk')
+        self.assertIn('OWN-BUTTON',listed.text)
+        self.assertNotIn('OTHER-BUTTON',listed.text)
+        self.assertEqual(listed.buttons[0][0]['action'],'detail:'+own.pk.hex)
+        def press(order,event,uid=1001):
+            return Client().post('/api/bots/telegram/',{'update_id':event,'callback_query':{'id':'cb-'+str(event),'from':{'id':uid},'message':{'chat':{'id':uid,'type':'private'}},'data':'detail:'+order.pk.hex}},content_type='application/json',HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN='test-secret')
+        self.assertEqual(press(own,101).status_code,200)
+        row=BotMessage.objects.latest('pk')
+        self.assertIn('📦 Собираем заказ',row.text)
+        self.assertIn('6 960 ₽',row.text)
+        count=BotMessage.objects.count()
+        press(own,101)
+        self.assertEqual(BotMessage.objects.count(),count)
+        press(other,102)
+        self.assertEqual(BotMessage.objects.latest('pk').text,'Заказ не найден. Используйте /orders.')
+        self.assertFalse(BotMessage.objects.filter(direction='in').exists())
+
+    def test_vk_details_payload_and_transport(self):
+        import json
+        from notifications.service import transport
+        MessengerLink.objects.create(user=self.user,provider='vk',external_id='2001')
+        own=Order.objects.create(user=self.user,number='VK-OWN',status='shipped',total=500)
+        self.vk('/orders',event='list')
+        row=BotMessage.objects.latest('pk')
+        self.assertEqual(row.buttons[0][0]['action'],'detail:'+own.pk.hex)
+        data={'type':'message_new','group_id':123,'secret':'test-secret','event_id':'click','object':{'message':{'from_id':2001,'peer_id':2001,'text':'Подробнее','payload':json.dumps({'selena':'detail:'+own.pk.hex})}}}
+        self.assertEqual(Client().post('/api/bots/vk/',data,content_type='application/json').status_code,200)
+        self.assertIn('VK-OWN',BotMessage.objects.latest('pk').text)
+        self.assertFalse(BotMessage.objects.filter(direction='in').exists())
+        with patch('notifications.service.urlopen') as urlopen:
+            urlopen.return_value.__enter__.return_value.read.return_value=b'{"response":1}'
+            transport(row)
+            from urllib.parse import parse_qs
+            params=parse_qs(urlopen.call_args.args[0].data.decode())
+            keyboard=json.loads(params['keyboard'][0])
+            self.assertTrue(keyboard['inline'])
+            self.assertEqual(json.loads(keyboard['buttons'][0][0]['action']['payload'])['selena'],'detail:'+own.pk.hex)
+
+    def test_bot_commands_and_telegram_keyboard(self):
+        from notifications.service import register_telegram_commands, transport
+        from notifications import bot_ui
+        with patch('notifications.service.telegram_call',return_value=True) as call:
+            register_telegram_commands()
+            self.assertEqual(call.call_args.args[0],'setMyCommands')
+            self.assertIn('orders',[x['command'] for x in call.call_args.args[1]['commands']])
+            row=BotMessage.objects.create(provider='telegram',external_id='1001',text='Menu',buttons=bot_ui.menu_buttons(),next_attempt=timezone.now())
+            transport(row)
+            self.assertEqual(call.call_args.args[1]['reply_markup']['inline_keyboard'][0][0]['callback_data'],'orders:0')
+
+    def test_bot_lists_paginate_and_history(self):
+        from notifications.bot_ui import list_orders
+        for i in range(7):
+            Order.objects.create(user=self.user,number='PAGE-'+str(i))
+        Order.objects.create(user=self.user,number='HISTORY-1',status='delivered')
+        text,rows=list_orders(self.user,'orders',0)
+        self.assertEqual(len(rows),6)
+        self.assertEqual(rows[-1][0]['action'],'orders:1')
+        text,rows=list_orders(self.user,'orders',1)
+        self.assertEqual(len(rows),3)
+        self.assertEqual(rows[-1][0]['action'],'orders:0')
+        text,rows=list_orders(self.user,'history',0)
+        self.assertIn('HISTORY-1',text)
+
+    def test_notification_templates_do_not_expose_payment_details_early(self):
+        from notifications.bot_ui import format_order
+        order=Order.objects.create(user=self.user,number='TEMPLATE',total=6000,shipping_cost=960,payment_status='paid',tracking_number='1234567890',payment_details='Hidden details')
+        for event in ('created','negotiating','paid','assembling','shipped','tracking','delivery','delivered','cancelled','refunded'):
+            text=format_order(order,event=event)
+            self.assertIn('6 960 ₽',text)
+            self.assertNotIn('Hidden details',text)
+            self.assertIn('\n\n',text)

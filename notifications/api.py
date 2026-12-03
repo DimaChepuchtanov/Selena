@@ -1,4 +1,5 @@
 import hmac
+import json
 import secrets
 from datetime import timedelta
 
@@ -13,7 +14,8 @@ from django.views.decorators.http import require_POST
 
 from orders.models import MessengerLink, LinkChallenge, BotMessage, BotEvent, SellerPayment, Order
 from profile_.http import endpoint, body, fail, InvalidInput
-from .service import PROVIDERS, active_links, configured, bot_url, digest, enqueue, inbound, process_telegram_update
+from .service import PROVIDERS, active_links, configured, bot_url, digest, enqueue, inbound, process_telegram_update, button_action
+from . import bot_ui
 
 
 @endpoint(['GET'])
@@ -73,7 +75,7 @@ def link_action(request, provider):
     except IntegrityError:
         return fail('Аккаунт уже привязан.', 409)
     challenge.delete()
-    enqueue(provider, link.external_id, 'Аккаунт Selena подтверждён. /help — команды бота.', link=link)
+    enqueue(provider, link.external_id, '✨ Аккаунт Selena Знаю подтверждён!\n\nТеперь вы можете посмотреть заказы прямо в чате.', link=link, buttons=bot_ui.menu_buttons())
     return JsonResponse({'ok': True, 'external_id': link.external_id})
 
 
@@ -112,6 +114,16 @@ def webhook(request, provider):
             return fail('Нет идентификатора события.')
         return JsonResponse({'ok': True})
     text = message.get('text')
+    payload=message.get('payload')
+    if isinstance(payload,str) and len(payload)<=1024:
+        try: payload=json.loads(payload)
+        except ValueError: payload=None
+    action=payload.get('selena') if isinstance(payload,dict) else None
+    if isinstance(action,str) and 0<len(action)<=64 and len(event_id)<=100:
+        _,created=BotEvent.objects.get_or_create(provider=provider,event_id=event_id)
+        if created:
+            button_action(provider,str(external_id),action)
+        return HttpResponse('ok')
     if isinstance(text,str) and 0<len(text)<=4096 and len(event_id)<=100:
         _, created = BotEvent.objects.get_or_create(provider=provider, event_id=event_id)
         if created:

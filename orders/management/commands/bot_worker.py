@@ -6,7 +6,7 @@ from delivery.shipping import refresh_due
 from orders.models import LinkChallenge
 from django.utils import timezone
 from django.conf import settings
-from notifications.service import dispatch_one, configured, TelegramPoller, telegram_call, safe_error
+from notifications.service import dispatch_one, configured, TelegramPoller, telegram_call, safe_error, register_telegram_commands
 
 
 class Command(BaseCommand):
@@ -25,11 +25,18 @@ class Command(BaseCommand):
                     self.stderr.write('Telegram username does not match token. Check TELEGRAM_BOT_USERNAME.')
                 else:
                     self.stdout.write('Telegram token accepted.')
+                    try:
+                        register_telegram_commands()
+                        self.stdout.write('Telegram commands registered.')
+                    except Exception as exc:
+                        self.stderr.write('Telegram command registration failed: '+safe_error(exc))
                 info = telegram_call('getWebhookInfo')
                 if settings.TELEGRAM_UPDATE_MODE == 'polling' and info.get('url'):
                     self.stderr.write('Telegram polling blocked: webhook registered. Use a separate test bot or explicitly remove its webhook.')
                 elif settings.TELEGRAM_UPDATE_MODE == 'webhook' and not info.get('url'):
                     self.stderr.write('Telegram webhook is not registered.')
+                elif settings.TELEGRAM_UPDATE_MODE=='webhook' and info.get('allowed_updates') and 'callback_query' not in info['allowed_updates']:
+                    self.stderr.write('Telegram webhook must include callback_query. Re-register using existing URL and secret.')
             except Exception as exc:
                 self.stderr.write('Telegram diagnostics: ' + safe_error(exc))
         else:

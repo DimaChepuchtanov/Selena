@@ -85,6 +85,7 @@ class BotMessage(models.Model):
     dedupe = models.CharField(max_length=200, null=True, blank=True, unique=True)
     order = models.ForeignKey(Order, null=True, blank=True, on_delete=models.SET_NULL)
     secret = models.BooleanField(default=False)
+    buttons = models.JSONField(default=list, blank=True)
 
 
 class BotEvent(models.Model):
