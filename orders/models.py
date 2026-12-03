@@ -17,6 +17,8 @@ class Order(models.Model):
     payment_details = models.TextField(blank=True, default='')
     customer_comment = models.CharField(max_length=1000, blank=True, default='')
     delivery_snapshot = models.JSONField(default=dict)
+    shipment = models.JSONField(default=dict, blank=True)
+    tracking_due = models.DateTimeField(null=True, blank=True, db_index=True)
     tracking_number = models.CharField(max_length=100, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -33,6 +35,7 @@ class OrderItem(models.Model):
     product_name = models.CharField(max_length=200)
     unit_price = models.PositiveIntegerField()
     quantity = models.PositiveIntegerField()
+    package_snapshot = models.JSONField(default=dict, blank=True)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(quantity__gte=1), name='order_item_quantity_positive')]

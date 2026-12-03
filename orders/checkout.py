@@ -34,7 +34,7 @@ def snapshot(cart, lock=False):
         if not p or not p.is_published or row.quantity > p.stock:
             excluded.append(str(row.product_id))
         else:
-            chosen.append({'id': str(p.pk), 'name': p.name, 'price': p.price, 'quantity': row.quantity})
+            chosen.append({'id': str(p.pk), 'name': p.name, 'price': p.price, 'quantity': row.quantity, 'package': {k: getattr(p, k) for k in ('weight_g','length_cm','width_cm','height_cm')}})
     return chosen, excluded, by_id
 
 
@@ -93,7 +93,7 @@ def create_order(request, serialize):
         product = products[pk]
         ProductCard.objects.filter(pk=pk).update(stock=F('stock') - item['quantity'])
         OrderItem.objects.create(order=order, product=product, product_name=item['name'],
-                                 unit_price=item['price'], quantity=item['quantity'])
+                                 unit_price=item['price'], quantity=item['quantity'], package_snapshot=item['package'])
     cart.items.filter(product_id__in=[product_id(x['id']) for x in items]).delete()
     cart.save(update_fields=['updated_at'])
     OrderStatusHistory.objects.create(order=order, status=order.status, changed_by=request.user)

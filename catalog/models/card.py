@@ -54,6 +54,11 @@ class ProductCard(Model):
         default=0
     )
 
+    weight_g = PositiveIntegerField(default=0)
+    length_cm = PositiveIntegerField(default=0)
+    width_cm = PositiveIntegerField(default=0)
+    height_cm = PositiveIntegerField(default=0)
+
     is_published = BooleanField(
         default=False,
         verbose_name="Опубликован",
