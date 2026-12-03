@@ -13,3 +13,5 @@ Release gates:
 - Verify privacy policy/consent text and seller identity/terms/returns with operator; no legal assessment or public deployment performed. No real email confirmation/password reset currently implemented; plan account recovery and stronger auth throttling. No verified live load test or penetration test. Host Nginx IP limit must actually be applied, and is not a distributed brute-force defense.
 - CI uses HTTP loopback, synthetic messenger link; real bot transport and carrier response mocked in unit tests. Browser covers one main purchase path, not every page at every resolution.
 - No production admin from dev test accounts; review existing accounts if importing a database. Keep ORDER_CHECKOUT_ENABLED=0 until live acceptance.
+
+First real Chromium run revealed CSRF 403 on registration from http://example.test:8080: container Nginx stripped the port from Host. Preserve the incoming Host (Django validates ALLOWED_HOSTS) and rerun. No CSRF bypass or wildcard trusted origins.

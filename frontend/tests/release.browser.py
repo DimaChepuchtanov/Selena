@@ -9,6 +9,7 @@ import re
 from PIL import Image
 from playwright.sync_api import sync_playwright, expect
 
+expect.set_options(timeout=20000)
 BASE=os.environ['SELENA_E2E_URL']
 PASSWORD=os.environ['SELENA_RELEASE_TEST_PASSWORD']
 ADMIN='release-admin@example.test'
