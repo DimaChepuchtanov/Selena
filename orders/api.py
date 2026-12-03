@@ -2,6 +2,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from notifications.service import notify_order
+from delivery.shipping import shipment_public, shipment_locked
 from .models import SellerPayment
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
@@ -26,6 +27,7 @@ def serialize(order, detail=False, admin=False):
     data = {'uuid': str(order.pk), 'number': order.number, 'status': order.status,
             'total': order.total, 'created_at': order.created_at.isoformat(),
             'tracking_number': order.tracking_number,
+            'shipment': shipment_public(order, admin),
             'can_cancel': order.status in ('pending', 'negotiating', 'accepted'),
             'payment_status': order.payment_status, 'shipping_cost': order.shipping_cost,
             'amount_due': order.total + order.shipping_cost if order.shipping_cost is not None else None,
@@ -77,6 +79,8 @@ def cancel(request, order_uuid):
     order = get_object_or_404(Order.objects.select_for_update().filter(user=request.user), pk=order_uuid)
     if order.status == 'cancelled':
         return JsonResponse(serialize(order, detail=True))
+    if shipment_locked(order):
+        return fail('Отправление оформлено. Обратитесь к администратору.', 409)
     if order.status not in ('pending', 'negotiating', 'accepted'):
         return fail('Самостоятельная отмена доступна до начала сборки.', 409)
     cancel_locked(order, request.user)
@@ -151,12 +155,19 @@ def admin_detail(request, order_uuid):
         raise InvalidInput('Подтвердите оплату отдельным действием.')
     if 'shipping_cost' in data and not (target == 'accepted' and order.status in ('pending', 'negotiating')):
         raise InvalidInput('Стоимость доставки устанавливается при подтверждении.')
+    if target == 'cancelled' and shipment_locked(order):
+        return fail('Сначала урегулируйте отправление у перевозчика и снимите блокировку.', 409)
     if 'tracking_number' in data:
         tracking = data['tracking_number']
         if not isinstance(tracking, str) or len(tracking) > 100:
             raise InvalidInput('Некорректный трек-номер.')
         if order.status in TERMINAL:
             return fail('Заказ закрыт.', 409)
+        if tracking.strip() != order.tracking_number and shipment_locked(order):
+            return fail('Трек-номер управляется перевозчиком. Используйте раздел доставки.', 409)
+        if tracking.strip() != order.tracking_number:
+            order.shipment = {'state':'manual'} if tracking.strip() else {}
+            order.tracking_due = timezone.now() if tracking.strip() else None
         order.tracking_number = tracking.strip()
     event = None
     if action == 'paid':
@@ -194,7 +205,7 @@ def admin_detail(request, order_uuid):
         order.status = target
         OrderStatusHistory.objects.create(order=order, status=target, changed_by=request.user)
         event = target
-    order.save(update_fields=['status','tracking_number','stock_reserved','payment_status','shipping_cost','payment_details','updated_at'])
+    order.save(update_fields=['status','tracking_number','stock_reserved','payment_status','shipping_cost','payment_details','shipment','tracking_due','updated_at'])
     if event or 'tracking_number' in data:
         notify_order(order, event or 'tracking')
     return JsonResponse(serialize(order, detail=True, admin=True))

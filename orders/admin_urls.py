@@ -1,5 +1,6 @@
 from django.urls import path
 from . import api
+from delivery import shipping_api
 from notifications import api as messenger
 
 urlpatterns = [
@@ -7,5 +8,7 @@ urlpatterns = [
     path('conversations/', messenger.conversations),
     path('conversations/<int:link_id>/', messenger.conversation),
     path('', api.admin_collection),
+    path('<uuid:order_uuid>/shipment/', shipping_api.admin_shipment),
+    path('<uuid:order_uuid>/shipment/document/', shipping_api.document),
     path('<uuid:order_uuid>/', api.admin_detail),
 ]

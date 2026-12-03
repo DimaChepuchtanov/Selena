@@ -1,0 +1,169 @@
+"""Order-level shipment workflow, never create an external order twice on timeout."""
+import logging
+from datetime import timedelta
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+from orders.models import Order, OrderStatusHistory
+from . import carriers
+
+logger=logging.getLogger(__name__)
+
+
+def shipment_locked(order):
+    return order.shipment.get('state') in ('creating','unknown','registered')
+
+
+def shipment_public(order, admin=False):
+    s=order.shipment or {}
+    data={'state':s.get('state','manual'),'tracking':s.get('tracking',{}),'checked_at':s.get('checked_at'),
+          'provider':order.delivery_snapshot.get('service','')}
+    if admin:
+        data.update({'external_id':s.get('external_id',''),'package':s.get('package',{}),'error':s.get('error',''),
+                     'print_id':s.get('print_id',''),'test':s.get('test',False),
+                     'can_create':settings.DELIVERY_CREATE_ENABLED=='1' and carriers.available(data['provider'])})
+    return data
+
+
+def order_package(order):
+    return carriers.package([{'package':i.package_snapshot,'quantity':i.quantity} for i in order.items.all()])
+
+
+@transaction.atomic
+def claim_creation(order_id,p):
+    order=Order.objects.select_for_update().get(pk=order_id)
+    provider=order.delivery_snapshot.get('service')
+    if settings.DELIVERY_CREATE_ENABLED!='1' or not carriers.available(provider):
+        raise carriers.CarrierError('Автоматическое создание отключено или API не настроен.')
+    if order.status not in ('accepted','assembling') or order.payment_status!='paid':
+        raise carriers.CarrierError('Создание отправления доступно после подтверждения оплаты, до отправки.')
+    if shipment_locked(order) or order.tracking_number:
+        raise carriers.CarrierError('Отправление уже оформлено или результат неизвестен. Проверьте кабинет перевозчика.')
+    p=carriers.validate_package(p or order_package(order))
+    order.shipment={'state':'creating','package':p,'started_at':timezone.now().isoformat(),'test':provider=='cdek' and settings.CDEK_TEST_MODE=='1'}
+    order.save(update_fields=['shipment','updated_at'])
+    return order,p
+
+
+def create_shipment(order_id,p):
+    order,p=claim_creation(order_id,p)
+    try:
+        external,number=carriers.create(order,p)
+        if not external or len(external)>100 or len(number)>100:
+            raise carriers.CarrierError('Некорректный идентификатор перевозчика.')
+    except Exception:
+        # A timeout or crash may occur after the carrier accepted the order. Never retry a write automatically.
+        with transaction.atomic():
+            locked=Order.objects.select_for_update().get(pk=order_id)
+            locked.shipment={**locked.shipment,'state':'unknown','error':'Результат неизвестен. Проверьте кабинет перевозчика, затем привяжите созданное отправление или подтвердите его отсутствие.'}
+            locked.save(update_fields=['shipment','updated_at'])
+        raise carriers.CarrierError('Результат создания неизвестен. Повторное создание заблокировано.') from None
+    with transaction.atomic():
+        locked=Order.objects.select_for_update().get(pk=order_id)
+        locked.shipment={**locked.shipment,'state':'registered','external_id':external}
+        locked.tracking_number=number
+        locked.tracking_due=timezone.now()
+        locked.save(update_fields=['shipment','tracking_number','tracking_due','updated_at'])
+        if number:
+            from notifications.service import notify_order
+            notify_order(locked,'tracking')
+        return locked
+
+
+@transaction.atomic
+def reconcile(order_id,action,external='',number=''):
+    order=Order.objects.select_for_update().get(pk=order_id)
+    if order.status in ('cancelled','delivered','shipped'):
+        raise carriers.CarrierError('Заказ закрыт или уже передан в доставку.')
+    state=order.shipment.get('state')
+    if state=='creating':
+        from django.utils.dateparse import parse_datetime
+        started=parse_datetime(order.shipment.get('started_at',''))
+        if started and started>timezone.now()-timedelta(minutes=5):
+            raise carriers.CarrierError('Запрос создания ещё выполняется.')
+    if not shipment_locked(order):
+        raise carriers.CarrierError('Нет заблокированного отправления.')
+    if action=='attach':
+        if not external and not number:
+            raise carriers.CarrierError('Введите ID отправления или трек-номер.')
+        if order.delivery_snapshot.get('service')=='cdek' and external:
+            from uuid import UUID
+            try: external=str(UUID(external))
+            except ValueError: raise carriers.CarrierError('ID СДЭК должен быть UUID.') from None
+        if order.delivery_snapshot.get('service')=='russian_post' and external and not external.isdigit():
+            raise carriers.CarrierError('ID Почты России должен быть числовым.')
+        order.shipment={**order.shipment,'state':'registered' if external else 'manual','external_id':external,'error':''}
+        order.tracking_number=number
+        order.tracking_due=timezone.now()
+    elif action=='release':
+        order.shipment={}
+        order.tracking_number=''
+        order.tracking_due=None
+    else:
+        raise carriers.CarrierError('Неизвестное действие.')
+    order.save(update_fields=['shipment','tracking_number','tracking_due','updated_at'])
+    return order
+
+
+def refresh_order(order_id):
+    order=Order.objects.get(pk=order_id)
+    provider=order.delivery_snapshot.get('service')
+    external=order.shipment.get('external_id','')
+    number=order.tracking_number
+    if order.status not in ('accepted','assembling','shipped') or not (number or external):
+        raise carriers.CarrierError('Нет активного отправления.')
+    if order.shipment.get('test',False) and settings.CDEK_TEST_MODE!='1':
+        raise carriers.CarrierError('Тестовое отправление нельзя проверять в production API.')
+    if not carriers.available(provider,tracking=True):
+        raise carriers.CarrierError('API отслеживания не настроен.')
+    try:
+        event,new_number=carriers.tracking(provider,external,number)
+        event={k:str(event.get(k,'') or '')[:250] for k in ('code','label','date','location')} | {'delivered':event.get('delivered') is True}
+        if not event['label'] or len(new_number)>100:
+            raise carriers.CarrierError('Пустой статус перевозчика.')
+    except Exception:
+        with transaction.atomic():
+            locked=Order.objects.select_for_update().get(pk=order_id)
+            if locked.shipment.get('external_id','')==external and locked.tracking_number==number:
+                locked.shipment={**locked.shipment,'error':'Не удалось обновить статус перевозчика.'}
+                locked.tracking_due=timezone.now()+timedelta(minutes=30)
+                locked.save(update_fields=['shipment','tracking_due'])
+        raise carriers.CarrierError('Не удалось обновить статус перевозчика.') from None
+    with transaction.atomic():
+        locked=Order.objects.select_for_update().get(pk=order_id)
+        if locked.status not in ('accepted','assembling','shipped') or locked.shipment.get('external_id','')!=external or locked.tracking_number!=number:
+            raise carriers.CarrierError('Отправление изменилось. Обновите страницу.')
+        previous=locked.shipment.get('tracking',{})
+        changed=event!=previous or new_number!=number
+        locked.shipment={**locked.shipment,'tracking':event,'checked_at':timezone.now().isoformat(),'error':''}
+        locked.tracking_number=new_number
+        locked.tracking_due=timezone.now()+timedelta(minutes=30)
+        fields=['shipment','tracking_number','tracking_due']
+        if event['delivered'] and locked.status=='shipped' and not locked.shipment.get('test',False):
+            locked.status='delivered'
+            locked.stock_reserved=False
+            locked.tracking_due=None
+            fields+=['status','stock_reserved']
+            OrderStatusHistory.objects.create(order=locked,status='delivered')
+            changed=True
+        if changed:
+            fields+=['updated_at']
+        locked.save(update_fields=fields)
+        if changed:
+            from notifications.service import notify_order
+            notify_order(locked,'delivery')
+        return locked
+
+
+def refresh_due():
+    if settings.DELIVERY_TRACKING_ENABLED!='1':
+        return
+    # At most one external request per worker cycle; existing bot notifications retain priority.
+    ids=Order.objects.filter(status__in=['accepted','assembling','shipped']).filter(Q(tracking_due__lte=timezone.now())|Q(tracking_due__isnull=True)).filter(Q(tracking_number__gt='')|Q(shipment__state='registered')).order_by('tracking_due','created_at').values_list('pk',flat=True)[:1]
+    for pk in ids:
+        try:
+            refresh_order(pk)
+        except carriers.CarrierError:
+            Order.objects.filter(pk=pk).update(tracking_due=timezone.now()+timedelta(minutes=30))
+            logger.warning('Carrier tracking unavailable for order %s',pk)

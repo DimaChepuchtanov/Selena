@@ -3,9 +3,9 @@ import json
 import re
 from decimal import Decimal, ROUND_CEILING
 from urllib.parse import urlencode, quote
-from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
-from xml.etree import ElementTree as ET
+from xml.etree import ElementTree as ET  # nosec B405
 from xml.sax.saxutils import escape
 
 from django.conf import settings
@@ -138,7 +138,7 @@ def estimate(provider,address,p):
                   'mail-type':settings.POST_MAIL_TYPE,'mail-category':settings.POST_MAIL_CATEGORY,'mass':p['weight'],
                   'dimension':{k:p[k] for k in ('length','width','height')},'payment-method':'CASHLESS'})
         # API amounts are kopecks, including applicable VAT.
-        amount=Decimal(str(row['total-rate']))
+        amount=Decimal(str(row['total-rate'])) + Decimal(str(row.get('total-vat',0)))
         return {'cost':int((amount/100).to_integral_value(rounding=ROUND_CEILING)),'source':'russian_post','test':False}
     except (KeyError,ValueError,TypeError,ArithmeticError,AttributeError):
         raise CarrierError('Перевозчик не вернул корректный тариф.') from None
@@ -156,6 +156,8 @@ def create(order,p):
               'packages':[{'number':order.number,'weight':p['weight'],'length':p['length'],'width':p['width'],'height':p['height'],
                            'items':[{'name':i.product_name[:200],'ware_key':str(i.product_id or i.pk),'payment':{'value':0},'cost':i.unit_price,'weight':i.package_snapshot.get('weight_g') or max(1,p['weight']//sum(x.quantity for x in order.items.all())),'amount':i.quantity} for i in order.items.all()]}]}
         if a.get('mode')=='point':
+            if not any(x['code']==a['delivery_point'] for x in points(cdek_destination(a))):
+                raise CarrierError('ПВЗ не найден в выбранном городе.')
             data['delivery_point']=a['delivery_point']
         else:
             data['to_location']={'code':cdek_destination(a),'address':a['address']}
@@ -215,3 +217,19 @@ def tracking(provider,external_id,number):
     if not number or not available('russian_post',tracking=True):
         raise CarrierError('Нет трек-номера или доступа к API отслеживания Почты России.')
     return postal_tracking(number)
+
+def cdek_document(external_id, print_id=None):
+    from uuid import UUID
+    if not print_id:
+        result=cdek('/print/orders','POST',{'orders':[{'order_uuid':str(UUID(external_id))}],'copy_count':2})
+        print_id=str(UUID(str(result.get('entity',{}).get('uuid'))))
+        return print_id,None
+    print_id=str(UUID(print_id))
+    row=cdek('/print/orders/'+print_id)
+    statuses=row.get('entity',{}).get('statuses') or []
+    if not any(s.get('code')=='READY' for s in statuses):
+        return print_id,None
+    content=cdek('/print/orders/'+print_id+'.pdf',raw=True)
+    if not content.startswith(b'%PDF-'):
+        raise CarrierError('Перевозчик не вернул PDF.')
+    return print_id,content

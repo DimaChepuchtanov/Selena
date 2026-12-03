@@ -2,6 +2,7 @@ import time
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 from orders.api import expire_due
+from delivery.shipping import refresh_due
 from orders.models import LinkChallenge
 from django.utils import timezone
 from django.conf import settings
@@ -36,6 +37,7 @@ class Command(BaseCommand):
         while True:
             close_old_connections()
             expire_due()
+            refresh_due()
             try:
                 count = poller.poll()
                 if count:
