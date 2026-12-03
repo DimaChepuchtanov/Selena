@@ -25,9 +25,9 @@ function Checkout({owner}){
  const guard=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{
-  if(shop.loading||shop.busy||shop.error)return;
+  if(shop.loading||shop.busy||shop.error||guard.current||attempt)return;
   let active=true;setLoading(true);setError('');
-  Promise.all([getCheckout(owner),getDelivery(owner)]).then(([q,a])=>{if(active){setQuote(q);setAddresses(old=>old??a);setStale(false);}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});
+  Promise.all([getCheckout(owner),getDelivery(owner)]).then(([q,a])=>{if(active){setQuote(q);setAddresses(old=>old??a);setStale(false);}}).catch(e=>{if(active){setError(e.message);setQuote(null);}}).finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
  },[owner,shop.loading,shop.busy,shop.error,revision]);
  const values=addresses?.[service]||{},mode=values.mode||'point';
@@ -43,7 +43,7 @@ function Checkout({owner}){
   catch(e){if(alive.current){setError(e.message);if(e.status&&e.status<500){setAttempt(null);if(e.status===409)setStale(true);}}}
   finally{guard.current=false;if(alive.current)setBusy(false);}
  }
- function reload(){setQuote(null);setRevision(n=>n+1);shop.refresh();}
+ function reload(){setAttempt(null);setQuote(null);setRevision(n=>n+1);shop.refresh();}
  return <Layout title="Оформление заказа">
  {shop.error&&<div role="alert" className="profile-warning">{shop.error} <button type="button" onClick={shop.refresh}>Повторить</button></div>}
  {(shop.loading||loading)&&!shop.error?<p role="status">Загружаем заказ...</p>:error&&!quote?<div role="alert" className="profile-warning">{error} <button type="button" onClick={reload}>Повторить</button></div>:quote&&<>
@@ -64,7 +64,7 @@ function Checkout({owner}){
  {stale&&<button type="button" className="button button--outline" onClick={reload}>Обновить расчёт</button>}
  {attempt&&!busy&&<p className="profile-hint">Ответ не получен. Повторите тот же запрос, чтобы не создать дубликат.</p>}
  <button className="button button--gold" type="submit" disabled={busy||stale||!quote.enabled||shop.busy||!!shop.error}>{busy?'Оформляем…':attempt?'Повторить оформление':'Подтвердить заказ'}</button>
- <Link className="button button--outline" to="/cart">Вернуться в корзину</Link></aside></form>}
+ <Link className="button button--outline" to="/cart">Вернуться в корзину</Link>{attempt&&!busy&&<Link to="/profile?tab=active">Проверить мои заказы</Link>}</aside></form>}
  </>}
  </Layout>;
 }
