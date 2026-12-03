@@ -18,13 +18,21 @@ def shipment_locked(order):
     return order.shipment.get('state') in ('creating','unknown','registered')
 
 
+def tracking_available(order):
+    provider=order.delivery_snapshot.get('service')
+    external=order.shipment.get('external_id','')
+    if provider=='cdek' and external:
+        return carriers.available('cdek') and order.shipment.get('test',False)==(settings.CDEK_TEST_MODE=='1')
+    return carriers.available(provider,tracking=True) or bool(provider=='russian_post' and external and not order.tracking_number and carriers.available(provider))
+
+
 def shipment_public(order, admin=False):
     s=order.shipment or {}
     data={'state':s.get('state','manual'),'tracking':s.get('tracking',{}),'checked_at':s.get('checked_at'),
           'provider':order.delivery_snapshot.get('service',''),
           'history':s.get('tracking_history',[]),'tracking_attempted_at':s.get('tracking_attempted_at'),
           'tracking_error':bool(s.get('tracking_error')),
-          'can_refresh':order.status in ('accepted','assembling','shipped') and bool(order.tracking_number)}
+          'can_refresh':order.status in ('accepted','assembling','shipped') and bool(order.tracking_number or (admin and s.get('external_id'))) and tracking_available(order)}
     if admin:
         data.update({'external_id':s.get('external_id',''),'package':s.get('package',{}),'error':s.get('error',''),
                      'print_id':s.get('print_id',''),'test':s.get('test',False),'batch_state':s.get('batch_state',''),'batch_name':s.get('batch_name',''),
@@ -153,7 +161,7 @@ def refresh_order(order_id):
         raise carriers.CarrierError('Нет активного отправления.')
     if external and provider=='cdek' and order.shipment.get('test',False)!=(settings.CDEK_TEST_MODE=='1'):
         raise carriers.CarrierError('Тестовое отправление нельзя проверять в production API.')
-    if not carriers.available(provider,tracking=True) and not (provider=='russian_post' and external and not number and carriers.available(provider)):
+    if not tracking_available(order):
         raise carriers.CarrierError('Автоматическое отслеживание не настроено. Используйте ссылку перевозчика.')
     order,claimed=claim_tracking(order_id)
     if not claimed:
@@ -211,7 +219,14 @@ def refresh_due():
     if settings.DELIVERY_TRACKING_ENABLED!='1':
         return
     # At most one shipment per worker cycle; configured APIs only.
-    ids=Order.objects.filter(status__in=['accepted','assembling','shipped']).filter(Q(tracking_due__lte=timezone.now())|Q(tracking_due__isnull=True)).filter(Q(tracking_number__gt='')|Q(shipment__state='registered')).order_by('tracking_due','created_at').values_list('pk',flat=True)[:1]
+    eligible=Q(pk__in=[])
+    if carriers.available('cdek',tracking=True):
+        eligible|=Q(delivery_snapshot__service='cdek')
+    if carriers.available('russian_post',tracking=True):
+        eligible|=Q(delivery_snapshot__service='russian_post')
+    elif carriers.available('russian_post'):
+        eligible|=Q(delivery_snapshot__service='russian_post',tracking_number='',shipment__state='registered')
+    ids=Order.objects.filter(eligible,status__in=['accepted','assembling','shipped']).filter(Q(tracking_due__lte=timezone.now())|Q(tracking_due__isnull=True)).filter(Q(tracking_number__gt='')|Q(shipment__state='registered')).order_by('tracking_due','created_at').values_list('pk',flat=True)[:1]
     for pk in ids:
         try:
             refresh_order(pk)

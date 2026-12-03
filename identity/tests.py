@@ -141,3 +141,18 @@ class AuthenticationTests(TestCase):
         self.assertTrue(Role.objects.filter(role=Role.RoleChoices.ADMIN).exists())
         for name, password in (("root@mail.ru", "root"), ("user@mail.ru", "user")):
             self.assertFalse(get_user_model().objects.filter(login=name, password=password).exists())
+
+    def test_explicit_admin_creation_without_promotion(self):
+        from django.core.management import call_command, CommandError
+        from unittest.mock import patch
+        from io import StringIO
+        password='Unique-Admin-2026!long'
+        with patch('identity.management.commands.create_selena_admin.getpass',side_effect=[password,password]):
+            call_command('create_selena_admin','new-admin@example.com',stdout=StringIO())
+        row=get_user_model().objects.get(login='new-admin@example.com')
+        self.assertEqual(row.role.role,Role.RoleChoices.ADMIN)
+        self.assertTrue(row.check_password(password))
+        with self.assertRaises(CommandError):
+            call_command('create_selena_admin',self.customer.login,stdout=StringIO())
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.role.role,Role.RoleChoices.USER)

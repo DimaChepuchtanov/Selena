@@ -1,4 +1,5 @@
 from django.contrib.auth import login, logout
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
@@ -66,11 +67,20 @@ def register_view(request):
 
     form = RegisterForm(request.POST)
     if form.is_valid():
-        user = form.save()
-        login(request, user)
-        if accepts_json(request):
-            return JsonResponse({"ok": True})
-        return redirect("/profile/")
+        try:
+            with transaction.atomic():
+                user = form.save()
+        except IntegrityError:
+            # The unique login constraint also protects concurrent registration.
+            from identity.models import User
+            if not User.objects.filter(login=form.cleaned_data['email']).exists():
+                raise
+            form.add_error('email', 'Пользователь с таким email уже существует.')
+        else:
+            login(request, user)
+            if accepts_json(request):
+                return JsonResponse({"ok": True})
+            return redirect("/profile/")
 
     if accepts_json(request):
         return JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=400)

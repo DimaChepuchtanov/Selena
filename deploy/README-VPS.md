@@ -100,3 +100,13 @@ Then update the selected branch and rebuild:
 NEVER run docker compose down -v on a real deployment: this deletes persistent
 database and media volumes. Avoid changing the PG_PASSWORD for an existing
 PostgreSQL volume without also updating the database user.
+
+## 6. Release acceptance and administrator
+
+On a fresh production database no development administrator is created. Create a real administrator interactively:
+
+    docker compose --env-file .env.production -f compose.prod.yml exec web python manage.py create_selena_admin admin@example.ru
+
+Enter a unique password twice. The command never promotes existing users. Do not import development test accounts into production; if migrating a database, review accounts and rotate all credentials. Configure seller payment details in `/manage/orders` before enabling checkout. Configure Telegram webhook with allowed_updates message and callback_query, verify VK callback and actual bot communication. Keep POST_TRACKING_LOGIN/PASSWORD empty for v1.0.0. Set CDEK_PUBLIC_TRACKING_ENABLED=1 only after permitted live acceptance. Enable ORDER_CHECKOUT_ENABLED=1 only after complete acceptance, then recreate web and worker. Do not replace a real .env.production with the example.
+
+Host Nginx: install the revised example rate limit for auth/reg (HTTP context zone, location in the HTTPS server); verify nginx -t before reload. It limits IP bursts, not distributed credential attacks. Set HSTS_SECONDS after verifying HTTPS. See docs/release-v1.0.0.md for the release checklist.

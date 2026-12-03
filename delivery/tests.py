@@ -326,3 +326,13 @@ class DeliveryTests(TestCase):
         self.assertTrue(self.order.shipment['tracking_error'])
         self.assertEqual(BotMessage.objects.filter(order=self.order).count(),0)
         self.assertGreater(self.order.tracking_due,timezone.now()+timedelta(hours=3,minutes=59))
+
+    @override_settings(POST_TRACKING_LOGIN='',POST_TRACKING_PASSWORD='',POST_TOKEN='',POST_USER_KEY='')
+    def test_manual_post_fallback_has_no_refresh_or_worker_requests(self):
+        Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='12345678901234',delivery_snapshot={'service':'russian_post'},shipment={'state':'manual'},tracking_due=timezone.now()-timedelta(hours=1))
+        url=f'/api/profile/orders/{self.order.pk}/'
+        self.assertFalse(self.client.get(url).json()['shipment']['can_refresh'])
+        with patch('delivery.carriers.request') as transport:
+            shipping.refresh_due()
+            self.assertEqual(self.post_action('refresh').status_code,409)
+            transport.assert_not_called()

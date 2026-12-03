@@ -29,6 +29,8 @@ services:
       PG_USER: ${PG_USER:-selena}
       PG_PASSWORD: ${PG_PASSWORD:-change-me}
       SECRET_KEY: ${SECRET_KEY:?Add SECRET_KEY to .env}
+      SELENA_TEST_ADMIN_PASSWORD: ${SELENA_TEST_ADMIN_PASSWORD:-SelenaAdmin-2026!}
+      SELENA_TEST_USER_PASSWORD: ${SELENA_TEST_USER_PASSWORD:-SelenaUser-2026!}
     depends_on:
       db:
         condition: service_healthy
