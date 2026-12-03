@@ -1,8 +1,9 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {searchCities,searchPoints} from '../api/profile';
 
 export function CdekFinder({owner,values,onSelect,disabled=false}){
  const [query,setQuery]=useState(values.city||''),[cities,setCities]=useState([]),[points,setPoints]=useState([]),[cityCode,setCityCode]=useState(values.city_code||''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{setCityCode(values.city_code||'');setPoints([]);},[values.city_code]);
  async function search(){setBusy(true);setError('');setCities([]);setPoints([]);try{const result=await searchCities(owner,query);setCities(result.results);if(!result.results.length)setError('Город не найден. Можно заполнить данные вручную.');}catch(e){setError(e.message+' Можно заполнить данные вручную.');}finally{setBusy(false);}}
  async function choose(code){const city=cities.find(c=>c.code===code);if(!city)return;setCityCode(code);setPoints([]);onSelect({city:city.city,region:city.region,city_code:city.code,delivery_point:'',point_address:''});}
  async function loadPoints(){setBusy(true);setError('');try{const result=await searchPoints(owner,cityCode);setPoints(result.results);if(!result.results.length)setError('ПВЗ не найдены.');}catch(e){setError(e.message+' Можно ввести код вручную.');}finally{setBusy(false);}}

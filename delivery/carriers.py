@@ -131,15 +131,20 @@ def estimate(provider,address,p):
             row=cdek('/calculator/tariff','POST',{'type':1,'currency':1,'tariff_code':tariff(address),
                      'from_location':{'code':int(settings.CDEK_ORIGIN_CITY_CODE)},'to_location':{'code':cdek_destination(address)},'packages':[p]})
             amount=Decimal(str(row.get('total_sum',row.get('delivery_sum'))))
+            if not amount.is_finite() or not 0<=amount<=10000000:
+                raise CarrierError('Некорректная стоимость доставки.')
             return {'cost':int(amount.to_integral_value(rounding=ROUND_CEILING)),'days_min':row.get('period_min'),'days_max':row.get('period_max'),'source':'cdek','test':settings.CDEK_TEST_MODE=='1'}
         if not re.fullmatch(r'[0-9]{6}',settings.POST_ORIGIN_INDEX):
             raise CarrierError('Не указан индекс отправления Почты России.')
-        row=post('/1.0/tariff','POST',{'from-index':int(settings.POST_ORIGIN_INDEX),'to-index':int(address['index']),
+        row=post('/1.0/tariff','POST',{'index-from':int(settings.POST_ORIGIN_INDEX),'index-to':int(address['index']),
                   'mail-type':settings.POST_MAIL_TYPE,'mail-category':settings.POST_MAIL_CATEGORY,'mass':p['weight'],
                   'dimension':{k:p[k] for k in ('length','width','height')},'payment-method':'CASHLESS'})
         # API returns the rate and VAT separately, in kopecks.
         amount=Decimal(str(row['total-rate'])) + Decimal(str(row.get('total-vat',0)))
-        return {'cost':int((amount/100).to_integral_value(rounding=ROUND_CEILING)),'source':'russian_post','test':False}
+        if not amount.is_finite() or not 0<=amount<=1000000000:
+            raise CarrierError('Некорректная стоимость доставки.')
+        days=row.get('delivery-time') or {}
+        return {'cost':int((amount/100).to_integral_value(rounding=ROUND_CEILING)),'days_min':days.get('min-days'),'days_max':days.get('max-days'),'source':'russian_post','test':False}
     except (KeyError,ValueError,TypeError,ArithmeticError,AttributeError):
         raise CarrierError('Перевозчик не вернул корректный тариф.') from None
 
@@ -182,9 +187,9 @@ def create(order,p):
 
 def postal_tracking(number):
     ns='http://russianpost.org/operationhistory/data'
-    soap=f'''<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:oper="http://russianpost.org/operationhistory" xmlns:data="{ns}"><soap:Body><oper:getOperationHistory><data:OperationHistoryRequest><data:Barcode>{escape(number)}</data:Barcode><data:MessageType>0</data:MessageType><data:Language>RUS</data:Language></data:OperationHistoryRequest><data:AuthorizationHeader soap:mustUnderstand="1"><data:login>{escape(settings.POST_TRACKING_LOGIN)}</data:login><data:password>{escape(settings.POST_TRACKING_PASSWORD)}</data:password></data:AuthorizationHeader></oper:getOperationHistory></soap:Body></soap:Envelope>'''
-    raw=request('https://tracking.pochta.ru/rtm34','POST',soap.encode(),{'Content-Type':'application/soap+xml; charset=utf-8'},True)
-    if b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
+    soap=f'''<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:oper="http://russianpost.org/operationhistory" xmlns:data="{ns}" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soap:Header/><soap:Body><oper:getOperationHistory><data:OperationHistoryRequest><data:Barcode>{escape(number)}</data:Barcode><data:MessageType>0</data:MessageType><data:Language>RUS</data:Language></data:OperationHistoryRequest><data:AuthorizationHeader soapenv:mustUnderstand="1"><data:login>{escape(settings.POST_TRACKING_LOGIN)}</data:login><data:password>{escape(settings.POST_TRACKING_PASSWORD)}</data:password></data:AuthorizationHeader></oper:getOperationHistory></soap:Body></soap:Envelope>'''
+    raw=request('https://tracking.russianpost.ru/rtm34','POST',soap.encode(),{'Content-Type':'application/soap+xml; charset=utf-8'},True)
+    if b'\x00' in raw or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
         raise CarrierError('Некорректный XML.')
     try:
         root=ET.fromstring(raw)  # nosec B314
@@ -213,7 +218,7 @@ def tracking(provider,external_id,number):
         return {'code':code,'label':r.get('name') or code,'date':r.get('date_time',''),'location':r.get('city',''),'delivered':code=='DELIVERED'},str(entity.get('cdek_number') or number)
     if external_id and not number:
         row=post('/1.0/backlog/'+quote(external_id,safe=''))
-        number=str(row.get('barcode') or '')
+        number=str(row.get('barcode') or row.get('bar-code') or '')
     if number and not available('russian_post',tracking=True):
         return {'code':'NUMBER_ASSIGNED','label':'Присвоен трек-номер','date':'','location':'','delivered':False},number
     if not number:
@@ -236,3 +241,15 @@ def cdek_document(external_id, print_id=None):
     if not content.startswith(b'%PDF-'):
         raise CarrierError('Перевозчик не вернул PDF.')
     return print_id,content
+
+def post_document(external_id):
+    if not external_id.isdigit():
+        raise CarrierError('Некорректный ID заказа Почты России.')
+    # Backlog forms before batch formation; regular forms after batch formation.
+    try:
+        pdf=post('/1.0/forms/backlog/'+external_id+'/forms',raw=True)
+    except CarrierError:
+        pdf=post('/1.0/forms/'+external_id+'/forms',raw=True)
+    if not pdf.startswith(b'%PDF-'):
+        raise CarrierError('Почта России не вернула PDF.')
+    return pdf

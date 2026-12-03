@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.cache import cache
 from django.http import JsonResponse,HttpResponse
 from django.shortcuts import get_object_or_404
@@ -84,6 +85,8 @@ def admin_shipment(request,order_uuid):
                 raise carriers.CarrierError('Накладная доступна для зарегистрированного отправления СДЭК.')
             with transaction.atomic():
                 order=Order.objects.select_for_update().get(pk=order_uuid)
+                if order.shipment.get('test',False)!=(settings.CDEK_TEST_MODE=='1'):
+                    raise carriers.CarrierError('Среда СДЭК изменилась.')
                 print_id,_=carriers.cdek_document(order.shipment['external_id'],order.shipment.get('print_id'))
                 order.shipment={**order.shipment,'print_id':print_id}
                 order.save(update_fields=['shipment'])
@@ -98,10 +101,18 @@ def admin_shipment(request,order_uuid):
 @endpoint(['GET'], admin=True)
 def document(request,order_uuid):
     order=get_object_or_404(Order,pk=order_uuid)
-    if order.delivery_snapshot.get('service')!='cdek' or not order.shipment.get('print_id'):
-        return fail('Сначала запросите накладную.',409)
+    provider=order.delivery_snapshot.get('service')
+    if not order.shipment.get('external_id') or (provider=='cdek' and not order.shipment.get('print_id')):
+        return fail('Сначала оформите отправление и запросите накладную СДЭК.',409)
     try:
-        _,pdf=carriers.cdek_document(order.shipment['external_id'],order.shipment['print_id'])
+        if provider=='cdek':
+            if order.shipment.get('test',False)!=(settings.CDEK_TEST_MODE=='1'):
+                return fail('Среда СДЭК изменилась.',409)
+            _,pdf=carriers.cdek_document(order.shipment['external_id'],order.shipment['print_id'])
+        elif provider=='russian_post':
+            pdf=carriers.post_document(order.shipment['external_id'])
+        else:
+            return fail('Неизвестный перевозчик.',409)
     except (carriers.CarrierError,ValueError):
         return fail('Документ пока недоступен.',409)
     if not pdf:

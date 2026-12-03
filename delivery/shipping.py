@@ -41,6 +41,10 @@ def claim_creation(order_id,p):
     if shipment_locked(order) or order.tracking_number:
         raise carriers.CarrierError('Отправление уже оформлено или результат неизвестен. Проверьте кабинет перевозчика.')
     p=carriers.validate_package(p or order_package(order))
+    if provider=='cdek' and (not settings.CDEK_ORIGIN_POINT or not settings.CDEK_ORIGIN_CITY_CODE.isdigit()):
+        raise carriers.CarrierError('Настройте пункт и город отправителя СДЭК.')
+    if provider=='russian_post' and not settings.POST_ORIGIN_INDEX.isdigit():
+        raise carriers.CarrierError('Настройте индекс отправителя Почты России.')
     order.shipment={'state':'creating','package':p,'started_at':timezone.now().isoformat(),'test':provider=='cdek' and settings.CDEK_TEST_MODE=='1'}
     order.save(update_fields=['shipment','updated_at'])
     return order,p
@@ -74,7 +78,7 @@ def create_shipment(order_id,p):
 @transaction.atomic
 def reconcile(order_id,action,external='',number=''):
     order=Order.objects.select_for_update().get(pk=order_id)
-    if order.status in ('cancelled','delivered','shipped'):
+    if order.status in ('cancelled','delivered') or (order.status=='shipped' and action!='attach'):
         raise carriers.CarrierError('Заказ закрыт или уже передан в доставку.')
     state=order.shipment.get('state')
     if state=='creating':
@@ -85,6 +89,8 @@ def reconcile(order_id,action,external='',number=''):
     if not shipment_locked(order):
         raise carriers.CarrierError('Нет заблокированного отправления.')
     if action=='attach':
+        if order.status=='shipped' and state!='registered':
+            raise carriers.CarrierError('Сверка доступна только для зарегистрированного отправления.')
         if not external and not number:
             raise carriers.CarrierError('Введите ID отправления или трек-номер.')
         if order.delivery_snapshot.get('service')=='cdek' and external:

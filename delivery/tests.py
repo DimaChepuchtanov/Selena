@@ -138,6 +138,8 @@ class DeliveryTests(TestCase):
         with patch('delivery.carriers.post',return_value={'total-rate':30000,'total-vat':6000}) as mock:
             self.assertEqual(carriers.estimate('russian_post',address,P)['cost'],360)
             self.assertEqual(mock.call_args.args[0],'/1.0/tariff')
+            self.assertEqual(mock.call_args.args[2]['index-from'],614000)
+            self.assertEqual(mock.call_args.args[2]['index-to'],101000)
         self.order.delivery_snapshot=address
         with patch('delivery.carriers.post',return_value={'result-ids':[123]}) as mock:
             self.assertEqual(carriers.create(self.order,P),('123',''))
@@ -158,3 +160,36 @@ class DeliveryTests(TestCase):
         Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='TRACK1')
         with patch('delivery.carriers.tracking',return_value=(EVENT,'TRACK1')):
             self.assertEqual(self.post_action('refresh').json()['status'],'shipped')
+
+    @override_settings(POST_TOKEN='test-token',POST_USER_KEY='test-key')
+    def test_post_document_is_admin_only_and_pdf_validated(self):
+        Order.objects.filter(pk=self.order.pk).update(delivery_snapshot={'service':'russian_post'},shipment={'state':'registered','external_id':'123'})
+        url=self.url+'document/'
+        with patch('delivery.carriers.post',return_value=b'%PDF-1.4 test') as mock:
+            self.assertEqual(self.client.get(url).status_code,403)
+            r=self.ac.get(url)
+            self.assertEqual(r.status_code,200)
+            self.assertEqual(r['Content-Type'],'application/pdf')
+            self.assertEqual(mock.call_args.args[0],'/1.0/forms/backlog/123/forms')
+        with patch('delivery.carriers.post',return_value=b'<html>error</html>'):
+            self.assertEqual(self.ac.get(url).status_code,409)
+
+    @override_settings(POST_TRACKING_LOGIN='test-login',POST_TRACKING_PASSWORD='test-password')
+    def test_postal_tracking_soap_parser(self):
+        xml=b'<response><historyRecord><OperationParameters><OperType><Id>1</Id><Name>Accepted</Name></OperType><OperDate>2026-12-01T12:00:00</OperDate></OperationParameters></historyRecord><historyRecord><OperationParameters><OperType><Id>2</Id><Name>Delivered</Name></OperType><OperDate>2026-12-02T12:00:00</OperDate></OperationParameters><AddressParameters><OperationAddress><Description>Perm</Description></OperationAddress></AddressParameters></historyRecord></response>'
+        with patch('delivery.carriers.request',return_value=xml) as mock:
+            event,number=carriers.postal_tracking('12345678901234')
+            self.assertTrue(event['delivered'])
+            self.assertEqual(event['location'],'Perm')
+            self.assertEqual(number,'12345678901234')
+            self.assertEqual(mock.call_args.args[0],'https://tracking.russianpost.ru/rtm34')
+        with patch('delivery.carriers.request',return_value=b'<!DOCTYPE x [<!ENTITY a "test">]><x>&a;</x>'):
+            with self.assertRaises(carriers.CarrierError):
+                carriers.postal_tracking('12345678901234')
+
+    def test_postal_shipped_order_can_attach_missing_barcode(self):
+        Order.objects.filter(pk=self.order.pk).update(status='shipped',delivery_snapshot={'service':'russian_post'},shipment={'state':'registered','external_id':'123'})
+        self.assertEqual(self.post_action('release',confirmed=True).status_code,409)
+        r=self.post_action('attach',confirmed=True,external_id='123',tracking_number='12345678901234')
+        self.assertEqual(r.status_code,200,r.content)
+        self.assertEqual(r.json()['tracking_number'],'12345678901234')
