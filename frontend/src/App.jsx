@@ -4,6 +4,7 @@ import { ProtectedRoute, GuestRoute } from './components/AuthRoutes';
 import { ShopProvider } from './context/ShopContext';
 import { ShopDrawer } from './components/ShopDrawer';
 import { CartPage } from './pages/CartPage';
+import { CheckoutPage, OrderSuccessPage } from './pages/CheckoutPage';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductPage } from './pages/ProductPage';
@@ -15,6 +16,8 @@ import { AdminLayout, AdminProductsPage, AdminCatalogsPage, AdminProductEditor }
 export default function App(){return <BrowserRouter><AuthProvider><ShopProvider><Routes>
   <Route path="/" element={<HomePage/>}/>
   <Route path="/cart" element={<CartPage/>}/>
+  <Route path="/checkout" element={<ProtectedRoute><CheckoutPage/></ProtectedRoute>}/>
+  <Route path="/order-success/:id" element={<ProtectedRoute><OrderSuccessPage/></ProtectedRoute>}/>
   <Route path="/catalog" element={<CatalogPage/>}/>
   <Route path="/catalog/" element={<CatalogPage/>}/>
   <Route path="/catalog.html" element={<CatalogPage/>}/>

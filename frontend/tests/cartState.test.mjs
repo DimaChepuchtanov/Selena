@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeGuest,guestAdd,cartTotal,selectedItems,selectedTotal,cartPayload,cartChanges} from '../src/utils/cartState.js';
+import {normalizeGuest,guestAdd,cartTotal,selectedItems,selectedTotal,cartPayload,cartChanges,applySelection} from '../src/utils/cartState.js';
 const id='a2345678-1234-1234-1234-123456789012';
 test('guest cart merges repeated additions and respects stock',()=>{
  const p={id,price:100,stock:3,name:'Deck'};
@@ -27,4 +27,13 @@ test('cart notices detect changed prices and stock but not selection',()=>{
  assert.equal(cartChanges(before,[{...before[0],selected:false}]),false);
  assert.equal(cartChanges(before,[{...before[0],price:120}]),true);
  assert.equal(cartChanges(before,[{...before[0],stock:0,available:false}]),true);
+});
+
+test('pending selection changes totals without mutating confirmed cart; dropping overlay restores choice',()=>{
+ const before=[{id,quantity:2,price:100,selected:true,available:true},{id:'other',quantity:1,price:50,selected:true,available:true}];
+ const after=applySelection(before,[id],false);
+ assert.equal(selectedTotal(after),50);assert.equal(selectedTotal(before),250);
+ assert.equal(after[0].quantity,2);assert.equal(after[0].price,100);
+ assert.equal(before[0].selected,true);assert.equal(after[1],before[1]);
+ assert.equal(selectedTotal(applySelection(after,[id,'other'],true)),250);
 });

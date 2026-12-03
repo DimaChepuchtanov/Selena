@@ -6,11 +6,13 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from catalog.public_detail_api import PublicProductDetail
 from cart.api import quote
+from notifications.api import webhook
 from catalog.urls import urls as catalog_urls
 from identity.views import current_user_view
 from profile_.views import profile_page
 
 urlpatterns = [
+    path('api/bots/<str:provider>/', webhook),
     path("", RedirectView.as_view(url=settings.FRONTEND_ORIGIN + "/", permanent=False)),
     path("profile/", profile_page),
     path("user/", include("identity.urls")),

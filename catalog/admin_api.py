@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from identity.models.role import Role
 from .models import ProductCatalog, ProductCard, ProductImage
+from orders.models import OrderItem
 from .admin_serializers import (
     CatalogSerializer, ProductWriteSerializer, AdminProductSerializer, UploadImageSerializer,
 )
@@ -75,16 +76,20 @@ class ProductItem(AdminAPIView):
         product = get_object_or_404(ProductCard.objects.select_related('catalog'), pk=product_id)
         return Response(AdminProductSerializer(product).data)
 
+    @transaction.atomic
     def patch(self, request, product_id):
-        product = get_object_or_404(ProductCard, pk=product_id)
+        product = get_object_or_404(ProductCard.objects.select_for_update(), pk=product_id)
         serializer = ProductWriteSerializer(product, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         product.refresh_from_db()
         return Response(AdminProductSerializer(product).data)
 
+    @transaction.atomic
     def delete(self, request, product_id):
-        product = get_object_or_404(ProductCard, pk=product_id)
+        product = get_object_or_404(ProductCard.objects.select_for_update(), pk=product_id)
+        if OrderItem.objects.filter(product=product, order__stock_reserved=True).exists():
+            return Response({'detail': 'Товар зарезервирован в заказе. Снимите его с публикации вместо удаления.'}, status=409)
         image_files = [p.img for p in product.images.all() if p.img]
         product.delete()
         for file in image_files:

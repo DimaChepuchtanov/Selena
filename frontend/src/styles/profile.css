@@ -21,3 +21,17 @@
 .profile-cart-row{font:13px Arial;gap:14px}.profile-cart-row img{flex:none;object-fit:cover}.profile-cart-description{min-width:0;flex:1}.profile-cart-controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px}.profile-cart-controls button:not(.sz-quiet){border:1px solid #d5ae6850;border-radius:6px;color:#e8d6b4;background:transparent;width:30px;height:30px}.profile-cart-controls .sz-quiet{margin:0}.profile-cart-row>span{white-space:nowrap;color:#f0d79f}.profile-modes{border:1px solid #d5ae6830;border-radius:10px;padding:12px;color:#e1d0b4;font:13px Arial;display:flex;flex-wrap:wrap;gap:15px}.profile-modes label{display:flex;gap:6px;align-items:center}.profile-success{color:#a7d2b0}.profile-warning button{background:transparent;border:1px solid #d5ae6850;color:#e0c7a0;padding:6px 10px}
 @media(max-width:850px){.profile-layout--orders{grid-template-columns:minmax(0,1fr)}.profile-layout--orders .profile-aside{grid-row:1;padding:18px}.profile-avatar{width:54px;height:54px;font-size:25px;margin-bottom:8px}.profile-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding-top:12px;margin-top:12px}.profile-nav button{padding:10px;font-size:13px}.profile-aside .button{width:auto;margin-inline:5px}.profile-order-card{padding:16px}.profile-summary{grid-template-columns:1fr}}
 @media(max-width:490px){.profile-progress small{font-size:9px}.profile-progress li>span{width:24px;height:24px}.profile-progress li:not(:last-child)::after{top:12px;left:calc(50% + 12px);width:calc(100% - 24px)}.profile-cart-row{flex-wrap:wrap}.profile-cart-row>span{margin-left:auto}.profile-cart-row img{width:50px;height:65px}.profile-order-card footer .button{width:100%}.profile-order-details dl div{flex-wrap:wrap}}
+
+/* Keep messenger actions in normal flow, with space for long Russian labels. */
+.messenger-settings,.messenger-grid,.messenger-link-form{display:grid;gap:16px;min-width:0}
+.messenger-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.messenger-card{display:flex;flex-direction:column;gap:12px;min-width:0;margin:0;overflow-wrap:anywhere}
+.messenger-card p,.messenger-link-form p{margin:0}
+.messenger-settings .button{position:relative;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;max-width:100%;min-height:46px;height:auto;white-space:normal;text-align:center;line-height:1.35;margin:0;padding:12px 16px;overflow-wrap:anywhere}
+.messenger-card .button{width:100%;margin-top:auto}
+.messenger-link-form{border:1px solid #d5ae6840;border-radius:15px;padding:20px}
+.messenger-link-form h3{margin:0}
+.messenger-link-form .profile-field input{width:100%;box-sizing:border-box}
+.messenger-actions{display:flex;flex-wrap:wrap;gap:12px}
+.messenger-settings>.button{justify-self:start}
+@media(max-width:650px){.messenger-grid{grid-template-columns:minmax(0,1fr)}.messenger-actions .button{flex:1 1 100%}.messenger-settings>.button{width:100%}}

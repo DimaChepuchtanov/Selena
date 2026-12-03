@@ -17,3 +17,17 @@ export const cartApi={
  select:(owner,ids,selected)=>profileRequest('cart/',{owner,method:'PATCH',payload:{ids,selected}}),
  quote:async items=>request('/api/cart/quote/',{method:'POST',headers:{'X-CSRFToken':await ensureCsrfToken(),'Content-Type':'application/json'},body:JSON.stringify({items}),cache:'no-store'}),
 };
+
+export const getCheckout=owner=>profileRequest('orders/checkout/',{owner});
+export const submitOrder=(owner,payload)=>profileRequest('orders/',{owner,method:'POST',payload});
+export const cancelOrder=(owner,id)=>profileRequest('orders/'+encodeURIComponent(id)+'/cancel/',{owner,method:'POST',payload:{}});
+
+export const getMessengers=owner=>profileRequest('messengers/',{owner});
+export const messengerAction=(owner,provider,payload)=>profileRequest('messengers/'+provider+'/',{owner,method:'POST',payload});
+export const unlinkMessenger=(owner,provider)=>profileRequest('messengers/'+provider+'/',{owner,method:'DELETE'});
+
+export const searchCities=(owner,q)=>profileRequest('delivery/cities/?q='+encodeURIComponent(q),{owner});
+export const searchPoints=(owner,code)=>profileRequest('delivery/points/?city_code='+encodeURIComponent(code),{owner});
+export const estimateDelivery=(owner,payload)=>profileRequest('delivery/estimate/',{owner,method:'POST',payload});
+
+export const checkTracking=(owner,id)=>profileRequest('orders/'+encodeURIComponent(id)+'/tracking/',{owner,method:'POST',payload:{}});

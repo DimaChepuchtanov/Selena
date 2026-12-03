@@ -9,7 +9,7 @@ from .models import DeliveryAddress
 
 COMMON = {'fio', 'phone', 'region'}
 FIELDS = {
-    'cdek': COMMON | {'email', 'country', 'city', 'postal_code', 'delivery_point', 'address', 'mode'},
+    'cdek': COMMON | {'email', 'country', 'city', 'postal_code', 'delivery_point', 'address', 'mode', 'city_code', 'point_address'},
     'russian_post': COMMON | {'index', 'place', 'street', 'house', 'corpus', 'building', 'room'},
 }
 
@@ -31,6 +31,10 @@ def clean(service, data):
             raise InvalidInput('Выберите способ получения.')
         required |= {'city', 'delivery_point' if mode == 'point' else 'address'}
         result.pop('address' if mode == 'point' else 'delivery_point', None)
+        if mode != 'point':
+            result.pop('point_address', None)
+        if result.get('city_code') and not re.fullmatch(r'[0-9]{1,10}',result['city_code']):
+            raise InvalidInput('Некорректный код города.')
         if result.get('email'):
             try:
                 validate_email(result['email'])

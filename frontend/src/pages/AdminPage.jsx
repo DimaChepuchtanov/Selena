@@ -41,7 +41,7 @@ export function AdminProductsPage() {
   </section>;
 }
 
-const emptyForm={name:'',describe:'',price:'',stock:'0',catalog:'',is_published:false};
+const emptyForm={name:'',describe:'',price:'',stock:'0',catalog:'',is_published:false,weight_g:'0',length_cm:'0',width_cm:'0',height_cm:'0'};
 function previewItem(form,photos,catalogs,primaryKey,id) {
   const sorted=[...photos].sort((a,b)=>Number(b.key===primaryKey)-Number(a.key===primaryKey));
   const name= form.name.trim() || 'Название новой колоды';
@@ -64,7 +64,7 @@ export function AdminProductEditor() {
   const createdUrls = useRef(new Set());
   useEffect(() => () => {for(const url of createdUrls.current) URL.revokeObjectURL(url);}, []);
   useEffect(()=>{let active=true;setLoading(true);setError('');Promise.all([adminApi.catalogs(),editing?adminApi.product(id):Promise.resolve(null)])
-    .then(([cs,p])=>{if(!active)return;setCatalogs(cs);setForm(p?{name:p.name,describe:p.describe||'',price:String(p.price),stock:String(p.stock),catalog:String(p.catalog),is_published:p.is_published}:{...emptyForm,catalog:String(cs[0]?.id||'')});const list=p?.images?.map(img=>({key:`saved:${img.id}`,id:img.id,url:img.url,file:null}))||[];setPhotos(list);setPrimaryKey(p?.images?.find(x=>x.is_primary)?`saved:${p.images.find(x=>x.is_primary).id}`:list[0]?.key||null);setRemoved([]);})
+    .then(([cs,p])=>{if(!active)return;setCatalogs(cs);setForm(p?{name:p.name,describe:p.describe||'',price:String(p.price),stock:String(p.stock),catalog:String(p.catalog),is_published:p.is_published,...Object.fromEntries(['weight_g','length_cm','width_cm','height_cm'].map(k=>[k,String(p[k]??0)]))}:{...emptyForm,catalog:String(cs[0]?.id||'')});const list=p?.images?.map(img=>({key:`saved:${img.id}`,id:img.id,url:img.url,file:null}))||[];setPhotos(list);setPrimaryKey(p?.images?.find(x=>x.is_primary)?`saved:${p.images.find(x=>x.is_primary).id}`:list[0]?.key||null);setRemoved([]);})
     .catch(e=>active&&setError(e.message)).finally(()=>active&&setLoading(false));return()=>{active=false;};},[id,editing]);
   function change(name,value){setForm(s=>({...s,[name]:value}));}
   function addFiles(e){
@@ -80,7 +80,7 @@ export function AdminProductEditor() {
 
   async function save(e){e.preventDefault();setSaving(true);setError('');setNotice('');let savedId=id;
     try {
-      const values={name:form.name.trim(),describe:form.describe,price:Number(form.price),stock:Number(form.stock),catalog:Number(form.catalog)};
+      const values={name:form.name.trim(),describe:form.describe,price:Number(form.price),stock:Number(form.stock),catalog:Number(form.catalog),...Object.fromEntries(['weight_g','length_cm','width_cm','height_cm'].map(k=>[k,Number(form[k])]))};
       if(!values.name||!values.catalog||!Number.isInteger(values.price)||values.price<0||!Number.isInteger(values.stock)||values.stock<0)throw new Error('Проверьте название, каталог, цену и остаток.');
       // A new product is always created unpublished; publish only after uploads finish.
       if(editing)await adminApi.updateProduct(savedId,values);
@@ -114,6 +114,8 @@ export function AdminProductEditor() {
       {!catalogs.length&&<div className="manage-message manage-message--error">Каталоги отсутствуют. Проверьте применение миграций Django.</div>}
       <label className="manage-field">Цена, ₽<input type="number" min="0" step="1" required value={form.price} onChange={e=>change('price',e.target.value)} placeholder="3455"/></label>
       <label className="manage-field">Остаток, шт.<input type="number" min="0" step="1" required value={form.stock} onChange={e=>change('stock',e.target.value)}/></label>
+      <h3 className="manage-field--full">Параметры упаковки одной единицы (0 — неизвестно)</h3>
+      {[['weight_g','Вес, г',30000],['length_cm','Длина, см',200],['width_cm','Ширина, см',200],['height_cm','Высота, см',200]].map(([key,label,max])=><label className="manage-field" key={key}>{label}<input type="number" min="0" max={max} step="1" required value={form[key]} onChange={e=>change(key,e.target.value)}/></label>)}
       <label className="manage-field manage-field--full">Описание<textarea rows={7} value={form.describe} onChange={e=>change('describe',e.target.value)} placeholder="Описание колоды, материалы, размер, комплектация..."/></label>
       <label className="manage-publish"><input type="checkbox" checked={form.is_published} onChange={e=>change('is_published',e.target.checked)}/><span><strong>Опубликовать после сохранения</strong><small>Если выключено, карточка видна только администраторам.</small></span></label>
     </div>

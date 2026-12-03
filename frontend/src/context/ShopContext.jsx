@@ -1,7 +1,7 @@
 import {createContext,useContext,useEffect,useRef,useState} from 'react';
 import {useAuth} from './AuthContext';
 import {cartApi} from '../api/profile';
-import {guestKey,normalizeGuest,guestAdd,cartTotal,selectedItems,selectedTotal,cartPayload,cartChanges} from '../utils/cartState';
+import {guestKey,normalizeGuest,guestAdd,cartTotal,selectedItems,selectedTotal,cartPayload,cartChanges,applySelection} from '../utils/cartState';
 const Context=createContext(null),changeKey='selena-cart-changed';
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??d;}catch{return d;}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true;}catch{return false;}};
@@ -17,6 +17,7 @@ export function ShopProvider({children}){
  const auth=useAuth(),scope=auth.status==='authenticated'?auth.user.uuid:auth.status==='guest'?'guest':'unavailable';
  const guest=scope==='guest',owner=guest||scope==='unavailable'?null:scope;
  const [state,setState]=useState({scope:null,cart:[],loading:true,error:'',notice:''});
+ const [pendingSelection,setPendingSelection]=useState(null);
  const [cartOpen,setCartOpen]=useState(false),[favorites,setFavorites]=useState(()=>read(guestKey,{}).favorites||[]);
  const version=useRef(0),queue=useRef(Promise.resolve()),scopeRef=useRef(scope),busyRef=useRef(0),[busy,setBusy]=useState(false);
  scopeRef.current=scope;
@@ -68,12 +69,12 @@ export function ShopProvider({children}){
   if(mutation){busyRef.current++;setBusy(true);}
   queue.current=queue.current.catch(()=>{}).then(()=>active(v)&&job(v)).catch(e=>{
    if(active(v))setState(s=>({scope,cart:s.scope===scope?s.cart:guest?local():[],loading:false,error:e.message,notice:''}));
-  }).finally(()=>{if(mutation&&active(v)){busyRef.current=Math.max(0,busyRef.current-1);setBusy(busyRef.current>0);}});
+  }).finally(()=>{if(mutation&&active(v)){setPendingSelection(null);busyRef.current=Math.max(0,busyRef.current-1);setBusy(busyRef.current>0);}});
   return queue.current;
  }
  const refresh=()=>enqueue(load);
  useEffect(()=>{
-  ++version.current;queue.current=Promise.resolve();busyRef.current=0;setBusy(false);
+  ++version.current;queue.current=Promise.resolve();busyRef.current=0;setBusy(false);setPendingSelection(null);
   setState({scope,cart:[],loading:true,error:'',notice:''});setCartOpen(false);refresh();
   const focus=()=>refresh(),storage=e=>{if((guest&&e.key===guestKey)||(owner&&e.key===changeKey&&read(changeKey,{}).owner===owner))refresh();};
   const onVisible=()=>{if(document.visibilityState==='visible')refresh();};
@@ -84,6 +85,8 @@ export function ShopProvider({children}){
  useEffect(()=>{if(cartOpen&&!busyRef.current)refresh();},[cartOpen]);
  function mutate(kind,id,value,p){
   if(scope==='unavailable'||visible.loading||busyRef.current)return;
+  // Keep the server snapshot intact; overlay the pending choice until completion.
+  if(kind==='select')setPendingSelection({scope,ids:id,selected:value});
   return enqueue(async v=>{
    if(guest){
     await withGuestLock(async()=>{
@@ -91,7 +94,7 @@ export function ShopProvider({children}){
      let items=local();
      if(kind==='clear')items=[];
      else if(kind==='delete')items=items.filter(i=>i.id!==id);
-     else if(kind==='select')items=items.map(i=>id.includes(i.id)?{...i,selected:value}:i);
+     else if(kind==='select')items=applySelection(items,id,value);
      else {
       items=await freshGuest(items);
       if(!active(v))return;
@@ -124,7 +127,10 @@ export function ShopProvider({children}){
     else if(kind==='delete')data=await cartApi.item(owner,id,'DELETE');
     else data=await retryNetwork(()=>cartApi.item(owner,id,kind==='add'?'POST':'PATCH',kind==='add'?{quantity:value,token:key}:{delta:value,token:key}));
    }catch(e){
-    if(e.status===409){const fresh=await cartApi.get(owner);if(active(v))setCart(fresh.items);}
+    if(e.status===409||kind==='select'){
+     // Reconcile after an ambiguous network failure; otherwise roll back to the last snapshot.
+     try{const fresh=await cartApi.get(owner);if(active(v))setCart(fresh.items);}catch{/* keep last confirmed state */}
+    }
     throw e;
    }
    signalChange(owner);
@@ -132,8 +138,9 @@ export function ShopProvider({children}){
   },true);
  }
  function addToCart(p,n=1){setCartOpen(true);return mutate('add',p.id,n,p);}
+ function orderChanged(){if(owner){signalChange(owner);return refresh();}}
  function toggleFavorite(id){setFavorites(old=>{const next=old.includes(id)?old.filter(x=>x!==id):[...old,id];write(guestKey,{...read(guestKey,{}),favorites:next});return next;});}
- const cart=visible.cart,chosen=selectedItems(cart);
- return <Context.Provider value={{cart,cartOpen,setCartOpen,favorites,toggleFavorite,addToCart,removeFromCart:id=>mutate('delete',id),changeQuantity:(id,n)=>mutate('delta',id,n),selectItems:(ids,selected)=>mutate('select',ids,selected),clearCart:()=>mutate('clear'),refresh,cartCount:cart.reduce((n,i)=>n+i.quantity,0),total:cartTotal(cart),selectedTotal:selectedTotal(cart),selectedCount:chosen.reduce((n,i)=>n+i.quantity,0),loading:visible.loading,error:visible.error,notice:visible.notice,busy,canEdit:scope!=='unavailable'&&!visible.loading&&!busy}}>{children}</Context.Provider>;
+ const cart=pendingSelection?.scope===scope?applySelection(visible.cart,pendingSelection.ids,pendingSelection.selected):visible.cart,chosen=selectedItems(cart);
+ return <Context.Provider value={{cart,cartOpen,setCartOpen,favorites,toggleFavorite,addToCart,removeFromCart:id=>mutate('delete',id),changeQuantity:(id,n)=>mutate('delta',id,n),selectItems:(ids,selected)=>mutate('select',ids,selected),clearCart:()=>mutate('clear'),refresh,orderChanged,cartCount:cart.reduce((n,i)=>n+i.quantity,0),total:cartTotal(cart),selectedTotal:selectedTotal(cart),selectedCount:chosen.reduce((n,i)=>n+i.quantity,0),loading:visible.loading,error:visible.error,notice:visible.notice,busy,canEdit:scope!=='unavailable'&&!visible.loading&&!busy}}>{children}</Context.Provider>;
 }
 export const useShop=()=>useContext(Context);
