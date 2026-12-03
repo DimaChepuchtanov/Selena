@@ -14,6 +14,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from orders.models import MessengerLink, LinkChallenge, BotMessage, Order, BotEvent
+from . import bot_ui
 
 logger = logging.getLogger(__name__)
 
@@ -45,52 +46,57 @@ def bot_url(provider):
             else 'https://vk.com/im?sel=-' + settings.VK_GROUP_ID)
 
 
-def enqueue(provider, external_id, text, link=None, order=None, dedupe=None, secret=False):
+def enqueue(provider, external_id, text, link=None, order=None, dedupe=None, secret=False, buttons=None):
     return BotMessage.objects.create(provider=provider, external_id=external_id, text=text[:3900],
-                                     link=link, order=order, dedupe=dedupe, secret=secret,
+                                     link=link, order=order, dedupe=dedupe, secret=secret, buttons=buttons or [],
                                      next_attempt=timezone.now())
 
 
 def status_text(order):
-    text = f'Заказ № {order.number}: {STATUS.get(order.status, order.status)}. Оплата: {PAYMENT.get(order.payment_status, order.payment_status)}.'
-    if order.shipping_cost is not None:
-        text += f' Стоимость товаров и доставки: {order.total + order.shipping_cost} ₽.'
-    if order.tracking_number:
-        text += f' Трек-номер: {order.tracking_number}.'
-    if order.shipment.get('tracking',{}).get('label'):
-        text += ' Доставка: ' + order.shipment['tracking']['label'] + '.'
-    if order.reserve_until and order.payment_status in ('not_invoiced', 'awaiting'):
-        text += ' Резерв до ' + timezone.localtime(order.reserve_until).strftime('%d.%m.%Y %H:%M %Z') + '.'
-    return text
+    return bot_ui.format_order(order,detail=True)
 
 
-def notify_order(order, event):
-    if event == 'created':
-        items = list(order.items.all())
-        lines = '\n'.join(f'{x.product_name[:80]} × {x.quantity} — {x.unit_price*x.quantity} ₽' for x in items[:12])
-        if len(items) > 12:
-            lines += f'\nЕщё позиций: {len(items)-12}. Полный состав в личном кабинете.'
-        delivery = order.delivery_snapshot
-        address = ', '.join(str(delivery.get(k, ''))[:180] for k in ('city','place','index','street','house','corpus','building','room','delivery_point','point_address','address') if delivery.get(k))
-        text = (f'Заявка № {order.number} получена.\n{lines}\nСтоимость товаров: {order.total} ₽.\n'
-                f'Получатель: {delivery.get("fio","")}\nДоставка: {delivery.get("service","")} {address}\n'
-                'Администратор согласует доставку и подтвердит заказ. Не переводите деньги до подтверждения.')
-    elif event == 'accepted' and order.payment_status == 'awaiting':
-        text = (f'Заказ № {order.number} подтверждён.\nТовары: {order.total} ₽. Доставка: {order.shipping_cost} ₽.\n'
-                f'К оплате: {order.total + order.shipping_cost} ₽.\n{order.payment_details}\n'
-                f'Назначение: оплата заказа {order.number}.\n'
-                'Оплата вне сайта. Не переводите после истечения резерва.\n' + status_text(order))
-    else:
-        text = status_text(order)
-        if order.payment_status == 'refund_pending':
-            text += ' Администратор согласует возврат средств.'
-    if event == 'created':
-        for provider, external in [('telegram', settings.TELEGRAM_ADMIN_ID), ('vk', settings.VK_ADMIN_ID)]:
+def notify_order(order,event):
+    invoice=event=='accepted' and bot_ui.invoice_current(order)
+    text=bot_ui.format_order(order,event=event,invoice=invoice)
+    if event=='created':
+        for provider,external in [('telegram',settings.TELEGRAM_ADMIN_ID),('vk',settings.VK_ADMIN_ID)]:
             if external.isascii() and external.isdigit():
-                enqueue(provider, external, f'Новая заявка № {order.number}. Откройте админку: {settings.FRONTEND_ORIGIN}/manage/orders', dedupe=f'admin:{provider}:{order.pk}')
+                enqueue(provider,external,f'🛎 Новая заявка Selena\n\nЗаказ № {order.number}\nТовары: {bot_ui.money(order.total)}\n\nОткрыть админку: {settings.FRONTEND_ORIGIN}/manage/orders',dedupe=f'admin:{provider}:{order.pk}')
     for link in active_links(order.user):
-        enqueue(link.provider, link.external_id, text, link=link, order=order,
+        enqueue(link.provider,link.external_id,text,link=link,order=order,buttons=bot_ui.order_buttons(order),
                 dedupe=f'order:{order.pk}:{event}:{order.updated_at.isoformat()}:{link.pk}')
+
+
+def button_action(provider,external_id,action):
+    """Resolve every button against the currently verified owner, not the sender's payload."""
+    link=MessengerLink.objects.filter(provider=provider,external_id=external_id,active=True).first()
+    if not link:
+        enqueue(provider,external_id,bot_ui.UNLINKED)
+        return
+    kind,sep,value=action.partition(':')
+    if not sep:
+        return
+    if kind in ('orders','history') and re.fullmatch(r'[0-9]{1,4}',value):
+        reply,buttons=bot_ui.list_orders(link.user,kind,int(value))
+        enqueue(provider,external_id,reply,link=link,buttons=buttons)
+        return
+    if kind not in ('detail','pay') or not re.fullmatch(r'[0-9a-f]{32}',value):
+        return
+    order=Order.objects.filter(user=link.user,pk=value).first()
+    if not order:
+        enqueue(provider,external_id,'Заказ не найден. Используйте /orders.',link=link)
+        return
+    invoice=kind=='pay' and bot_ui.invoice_current(order)
+    reply=bot_ui.format_order(order,detail=not invoice,invoice=invoice)
+    if kind=='pay' and not invoice:
+        reply+='\n\nРеквизиты сейчас недоступны.'
+    enqueue(provider,external_id,reply,link=link,order=order if invoice else None,
+            buttons=bot_ui.detail_buttons(order),dedupe=f'query:accepted:{secrets.token_hex(16)}' if invoice else None)
+
+
+def register_telegram_commands():
+    return telegram_call('setMyCommands',{'commands':[{'command':name,'description':description} for name,description in bot_ui.COMMANDS]})
 
 
 def inbound(provider, external_id, text):
@@ -118,32 +124,39 @@ def inbound(provider, external_id, text):
         return
     link = MessengerLink.objects.filter(provider=provider, external_id=external_id, active=True).first()
     if not link:
-        enqueue(provider, external_id, 'Подключите аккаунт в личном кабинете Selena. Отправьте /link и одноразовый ключ.')
+        enqueue(provider, external_id, bot_ui.UNLINKED)
         return
     invoice_order = None
-    if command in ('/start', '/help'):
-        reply = 'Команды: /orders — активные заказы, /status НОМЕР — статус, /payment НОМЕР — реквизиты, /support ТЕКСТ — продавцу. Обычные сообщения также передаются продавцу.'
-    elif command == '/orders':
-        orders = Order.objects.filter(user=link.user).exclude(status__in=['cancelled','delivered']).order_by('-created_at')[:12]
-        reply = '\n'.join(status_text(o) for o in orders) or 'Активных заказов нет.'
-    elif command in ('/status', '/payment'):
-        order = Order.objects.filter(user=link.user, number=arg.strip()).first()
+    buttons=[]
+    if command in ('/start','/help'):
+        reply=bot_ui.HELP
+        buttons=bot_ui.menu_buttons()
+    elif command in ('/orders','/history'):
+        reply,buttons=bot_ui.list_orders(link.user,command[1:],0)
+    elif command in ('/status','/payment'):
+        order=Order.objects.filter(user=link.user,number=arg.strip()).first()
         if not order:
-            reply = 'Заказ не найден. Используйте /orders.'
+            reply='Заказ не найден. Используйте /orders.'
         else:
-            reply = status_text(order)
-            if command == '/payment' and order.payment_status == 'awaiting' and order.reserve_until and order.reserve_until > timezone.now():
-                reply += '\n' + order.payment_details + '\nНазначение: оплата заказа ' + order.number
-                invoice_order = order
+            invoice=command=='/payment' and bot_ui.invoice_current(order)
+            reply=bot_ui.format_order(order,detail=not invoice,invoice=invoice)
+            buttons=bot_ui.detail_buttons(order)
+            if invoice:
+                invoice_order=order
+            elif command=='/payment':
+                reply+='\n\nРеквизиты сейчас недоступны.'
+    elif command.startswith('/') and command!='/support':
+        reply='Команда не найдена.\n\n'+bot_ui.HELP
+        buttons=bot_ui.menu_buttons()
     else:
-        content = arg.strip() if command == '/support' else text.strip()
+        content=arg.strip() if command=='/support' else text.strip()
         if not content:
-            reply = 'Напишите сообщение продавцу.'
+            reply='💬 Напишите сообщение продавцу.'
         else:
-            BotMessage.objects.create(link=link, provider=provider, external_id=external_id, text=content[:3900],
-                                      direction='in', state='received', next_attempt=timezone.now())
-            reply = 'Сообщение передано продавцу.'
-    enqueue(provider, external_id, reply, link=link, order=invoice_order,
+            BotMessage.objects.create(link=link,provider=provider,external_id=external_id,text=content[:3900],
+                                      direction='in',state='received',next_attempt=timezone.now())
+            reply='✉️ Сообщение передано продавцу.\n\nОтвет придёт в этот чат.'
+    enqueue(provider,external_id,reply,link=link,order=invoice_order,buttons=buttons,
             dedupe=f'query:accepted:{secrets.token_hex(16)}' if invoice_order else None)
 
 
@@ -151,7 +164,10 @@ def transport(message):
     if message.provider == 'telegram':
         if not settings.TELEGRAM_BOT_TOKEN:
             raise RuntimeError('Telegram not configured')
-        telegram_call('sendMessage', {'chat_id': message.external_id, 'text': message.text})
+        data={'chat_id':message.external_id,'text':message.text}
+        if message.buttons:
+            data['reply_markup']={'inline_keyboard':[[{'text':b['label'],'callback_data':b['action']} for b in row] for row in message.buttons]}
+        telegram_call('sendMessage',data)
         return
     elif message.provider == 'vk':
         if not settings.VK_BOT_TOKEN:
@@ -159,6 +175,8 @@ def transport(message):
         url = 'https://api.vk.com/method/messages.send'
         data = {'user_id': message.external_id, 'message': message.text, 'random_id': message.pk % 2147483646 + 1,
                 'access_token': settings.VK_BOT_TOKEN, 'v': '5.199'}
+        if message.buttons:
+            data['keyboard']=json.dumps({'inline':True,'buttons':[[{'action':{'type':'text','label':b['label'],'payload':json.dumps({'selena':b['action']},ensure_ascii=False)},'color':'secondary'} for b in row] for row in message.buttons]},ensure_ascii=False)
     else:
         raise RuntimeError('Unknown provider')
     # Only fixed HTTPS API hosts; never use a caller-supplied URL.
@@ -215,7 +233,7 @@ class TelegramError(RuntimeError):
 
 
 def telegram_call(method, data=None):
-    if method not in ('getMe', 'getWebhookInfo', 'getUpdates', 'sendMessage'):
+    if method not in ('getMe', 'getWebhookInfo', 'getUpdates', 'sendMessage', 'setMyCommands', 'answerCallbackQuery'):
         raise ValueError('Unsupported Telegram API method')
     url = 'https://api.telegram.org/bot' + settings.TELEGRAM_BOT_TOKEN.strip() + '/' + method
     req = Request(url, data=json.dumps(data or {}).encode(), headers={'Content-Type':'application/json'}, method='POST')
@@ -230,6 +248,30 @@ def telegram_call(method, data=None):
 def process_telegram_update(data):
     if not isinstance(data, dict) or type(data.get('update_id')) is not int:
         return False
+    callback=data.get('callback_query')
+    if isinstance(callback,dict):
+        sender=callback.get('from')
+        message=callback.get('message')
+        chat=message.get('chat') if isinstance(message,dict) else None
+        action=callback.get('data')
+        callback_id=callback.get('id')
+        if not isinstance(sender,dict) or not isinstance(chat,dict):
+            return True
+        uid=sender.get('id')
+        if type(uid) is not int or uid<=0 or sender.get('is_bot') or chat.get('type')!='private' or chat.get('id')!=uid:
+            return True
+        if isinstance(action,str) and len(action)<=64 and isinstance(callback_id,str) and 0<len(callback_id)<=128:
+            _,created=BotEvent.objects.get_or_create(provider='telegram',event_id=str(data['update_id']))
+            if created:
+                button_action('telegram',str(uid),action)
+            # Acknowledge after commit; Telegram may retry a previously handled update.
+            def acknowledge():
+                try:
+                    telegram_call('answerCallbackQuery',{'callback_query_id':callback_id})
+                except Exception as exc:
+                    logger.warning('Telegram callback acknowledgement failed: %s',safe_error(exc))
+            transaction.on_commit(acknowledge)
+        return True
     message = data.get('message')
     if not isinstance(message, dict):
         return True
@@ -255,7 +297,7 @@ class TelegramPoller:
     def poll(self):
         if settings.TELEGRAM_UPDATE_MODE != 'polling' or not configured('telegram'):
             return 0
-        params = {'timeout': 0, 'limit': 20, 'allowed_updates': ['message']}
+        params = {'timeout': 0, 'limit': 20, 'allowed_updates': ['message','callback_query']}
         if self.offset is not None:
             params['offset'] = self.offset
         updates = telegram_call('getUpdates', params)
