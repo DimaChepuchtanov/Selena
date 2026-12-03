@@ -1,4 +1,5 @@
 """Server-authoritative checkout; stock is available-to-sell, not physical stock."""
+from datetime import timedelta
 import hashlib
 import json
 from uuid import uuid4
@@ -8,6 +9,8 @@ from django.core import signing
 from django.db import transaction
 from django.db.models import F
 from django.http import JsonResponse
+from django.utils import timezone
+from notifications.service import notify_order, active_links
 
 from cart.api import locked_cart, product_id
 from cart.models import Cart
@@ -43,7 +46,7 @@ def quote_data(user, items):
 def preview(request):
     cart = Cart.objects.filter(user=request.user).first()
     items, excluded, _ = snapshot(cart)
-    return JsonResponse({'enabled': settings.ORDER_CHECKOUT_ENABLED, 'items': items,
+    return JsonResponse({'enabled': settings.ORDER_CHECKOUT_ENABLED, 'messenger_ready': active_links(request.user).exists(), 'items': items,
                          'excluded': excluded, 'total': sum(x['price'] * x['quantity'] for x in items),
                          'quote': signing.dumps(quote_data(request.user, items), salt=SALT)})
 
@@ -69,6 +72,8 @@ def create_order(request, serialize):
         if previous.checkout_fingerprint != fingerprint:
             return fail('Этот ключ оформления уже использован.', 409)
         return JsonResponse(serialize(previous, detail=True))
+    if not active_links(request.user).exists():
+        return fail('Подтвердите хотя бы один мессенджер в профиле.', 409)
     try:
         quote = signing.loads(data['quote'], salt=SALT, max_age=900)
     except signing.BadSignature:
@@ -79,6 +84,7 @@ def create_order(request, serialize):
     order = Order.objects.create(
         number='SZ-' + uuid4().hex.upper(), user=request.user, checkout_token=token,
         checkout_fingerprint=fingerprint, stock_reserved=True,
+        payment_status='not_invoiced', reserve_until=timezone.now() + timedelta(hours=24),
         total=sum(x['price'] * x['quantity'] for x in items),
         delivery_snapshot={'service': service, **delivery}, customer_comment=comment.strip(),
     )
@@ -91,6 +97,7 @@ def create_order(request, serialize):
     cart.items.filter(product_id__in=[product_id(x['id']) for x in items]).delete()
     cart.save(update_fields=['updated_at'])
     OrderStatusHistory.objects.create(order=order, status=order.status, changed_by=request.user)
+    notify_order(order, 'created')
     return JsonResponse(serialize(order, detail=True), status=201)
 
 

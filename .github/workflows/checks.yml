@@ -128,7 +128,7 @@ jobs:
       - run: python -m pip install -r requirements.prod.txt pip-audit bandit
       - run: python -m pip_audit
       - run: python -m pip check
-      - run: bandit -r catalog identity manager profile_ cart delivery orders -ll -q
+      - run: bandit -r catalog identity manager profile_ cart delivery orders notifications -ll -q
       - name: Verify no environment secrets are tracked
         run: |
           if git ls-files --error-unmatch .env >/dev/null 2>&1; then

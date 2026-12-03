@@ -2,8 +2,11 @@ from django.urls import path
 from cart import api as cart
 from delivery import api as delivery
 from orders import api as orders
+from notifications import api as messenger
 
 urlpatterns = [
+    path('messengers/', messenger.links),
+    path('messengers/<str:provider>/', messenger.link_action),
     path('cart/', cart.collection),
     path('cart/merge/', cart.merge),
     path('cart/items/<uuid:product_uuid>/', cart.item),

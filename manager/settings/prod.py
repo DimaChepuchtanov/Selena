@@ -65,5 +65,14 @@ if remote_db and sslmode not in {"require", "verify-ca", "verify-full"}:
     raise RuntimeError("Remote PostgreSQL requires PG_SSLMODE=require, verify-ca or verify-full")
 DATABASES["default"]["OPTIONS"] = {"sslmode": sslmode}
 
-# Never accept real orders before delivery and payment integrations are ready.
-ORDER_CHECKOUT_ENABLED = False
+# Explicit activation after bot and manual payment acceptance.
+ORDER_CHECKOUT_ENABLED = os.environ.get('ORDER_CHECKOUT_ENABLED', '0') == '1'
+
+# Bot credentials are never included in frontend bundles.
+TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
+TELEGRAM_BOT_USERNAME = os.environ.get('TELEGRAM_BOT_USERNAME', '')
+TELEGRAM_WEBHOOK_SECRET = os.environ.get('TELEGRAM_WEBHOOK_SECRET', '')
+VK_BOT_TOKEN = os.environ.get('VK_BOT_TOKEN', '')
+VK_GROUP_ID = os.environ.get('VK_GROUP_ID', '')
+VK_CALLBACK_SECRET = os.environ.get('VK_CALLBACK_SECRET', '')
+VK_CALLBACK_CONFIRMATION = os.environ.get('VK_CALLBACK_CONFIRMATION', '')
