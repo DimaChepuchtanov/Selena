@@ -4,7 +4,8 @@ from django.db import close_old_connections
 from orders.api import expire_due
 from orders.models import LinkChallenge
 from django.utils import timezone
-from notifications.service import dispatch_one
+from django.conf import settings
+from notifications.service import dispatch_one, configured, TelegramPoller, telegram_call, safe_error
 
 
 class Command(BaseCommand):
@@ -14,13 +15,37 @@ class Command(BaseCommand):
         parser.add_argument('--once', action='store_true')
 
     def handle(self, *args, **options):
+        poller = TelegramPoller()
+        self.stdout.write('Bot worker started; Telegram mode: ' + settings.TELEGRAM_UPDATE_MODE)
+        if configured('telegram'):
+            try:
+                me = telegram_call('getMe')
+                if me.get('username','').lower() != settings.TELEGRAM_BOT_USERNAME.strip().lstrip('@').lower():
+                    self.stderr.write('Telegram username does not match token. Check TELEGRAM_BOT_USERNAME.')
+                else:
+                    self.stdout.write('Telegram token accepted.')
+                info = telegram_call('getWebhookInfo')
+                if settings.TELEGRAM_UPDATE_MODE == 'polling' and info.get('url'):
+                    self.stderr.write('Telegram polling blocked: webhook registered. Use a separate test bot or explicitly remove its webhook.')
+                elif settings.TELEGRAM_UPDATE_MODE == 'webhook' and not info.get('url'):
+                    self.stderr.write('Telegram webhook is not registered.')
+            except Exception as exc:
+                self.stderr.write('Telegram diagnostics: ' + safe_error(exc))
+        else:
+            self.stdout.write('Telegram not configured.')
         while True:
             close_old_connections()
             expire_due()
+            try:
+                count = poller.poll()
+                if count:
+                    self.stdout.write(f'Telegram updates processed: {count}')
+            except Exception as exc:
+                self.stderr.write('Telegram polling failed: ' + safe_error(exc))
             LinkChallenge.objects.filter(expires_at__lte=timezone.now()).delete()
             for _ in range(5):
                 if not dispatch_one():
                     break
             if options['once']:
                 return
-            time.sleep(5)
+            time.sleep(2 if settings.TELEGRAM_UPDATE_MODE == 'polling' and configured('telegram') else 5)

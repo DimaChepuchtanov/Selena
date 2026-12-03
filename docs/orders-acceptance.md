@@ -25,3 +25,6 @@
 CI: backend, frontend, production-settings, dependency-audit, vps-production-smoke. Docker-smoke не используется. Реальные вызовы Telegram/VK требуют токенов, регистрации webhook и сетевой доступности; автотесты используют синтетические события и подмену транспорта.
 
 Для старого локального Playwright сценария orders.browser.py тестовая команда seed_profile_browser создаёт синтетическую привязку; не запускайте worker с реальными токенами в тестовой БД. Живое подключение проверяется отдельно по инструкции выше.
+
+## Локальный Telegram без HTTPS (hotfix/bot)
+В development используется TELEGRAM_UPDATE_MODE=polling по умолчанию. Для локального теста создайте отдельного бота через BotFather, заполните токен и username; webhook secret не требуется. Не используйте токен рабочего бота одновременно на сервере и локально. Если у тестового бота уже зарегистрирован webhook, явно удалите его методом deleteWebhook (drop_pending_updates=false) перед polling. Worker не удаляет webhook автоматически. В production используется только webhook, сохраняются прежние требования HTTPS и secret_token. Для VK по-прежнему требуется публичный HTTPS callback. Команда docker compose logs -f bot-worker показывает безопасные диагностические сообщения без токенов. Не публикуйте выводы с секретами.

@@ -278,7 +278,7 @@ class ConcurrentCheckoutTests(TransactionTestCase):
         self.assertEqual(self.product.stock, 0)
         self.assertEqual(Order.objects.count(), 1)
 
-@override_settings(TELEGRAM_BOT_TOKEN='test-token', TELEGRAM_BOT_USERNAME='test_bot',
+@override_settings(TELEGRAM_UPDATE_MODE='webhook', TELEGRAM_BOT_TOKEN='test-token', TELEGRAM_BOT_USERNAME='test_bot',
                    TELEGRAM_WEBHOOK_SECRET='test-secret', VK_BOT_TOKEN='test-token',
                    VK_GROUP_ID='123', VK_CALLBACK_SECRET='test-secret', VK_CALLBACK_CONFIRMATION='test-confirm')
 class MessengerTests(TestCase):
@@ -397,3 +397,30 @@ class MessengerTests(TestCase):
             transport.assert_not_called()
         row.refresh_from_db()
         self.assertEqual(row.state,'skipped')
+
+    @override_settings(TELEGRAM_UPDATE_MODE='polling', TELEGRAM_WEBHOOK_SECRET='')
+    def test_local_polling_links_and_deduplicates_without_webhook(self):
+        from notifications.service import TelegramPoller
+        url = '/api/profile/messengers/telegram/'
+        token = self.client.post(url, {'action':'start'}, content_type='application/json').json()['token']
+        update = {'update_id':50,'message':{'from':{'id':1001},'chat':{'id':1001,'type':'private'},'text':'/start '+token}}
+        poller = TelegramPoller()
+        with patch('notifications.service.telegram_call', return_value=[update]) as call:
+            self.assertEqual(poller.poll(),1)
+            self.assertEqual(poller.poll(),1)
+            self.assertEqual(call.call_args.args[1]['offset'],51)
+        self.assertEqual(BotMessage.objects.filter(secret=True).count(),1)
+        code = BotMessage.objects.get(secret=True).text.split(': ')[1].split('.')[0]
+        self.assertEqual(self.client.post(url, {'action':'verify','token':token,'code':code},content_type='application/json').status_code,200)
+        self.assertEqual(self.telegram('/orders',event=51).status_code,403)
+
+    @override_settings(TELEGRAM_UPDATE_MODE='polling')
+    def test_polling_failure_does_not_advance_offset(self):
+        from notifications.service import TelegramPoller
+        poller = TelegramPoller()
+        with patch('notifications.service.telegram_call', return_value=[{'update_id':50}]):
+            poller.poll()
+        with patch('notifications.service.telegram_call', return_value=[{'update_id':51}]), patch('notifications.service.process_telegram_update', side_effect=RuntimeError('database failure')):
+            with self.assertRaises(RuntimeError):
+                poller.poll()
+        self.assertEqual(poller.offset,51)

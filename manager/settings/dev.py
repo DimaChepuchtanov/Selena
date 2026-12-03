@@ -35,3 +35,6 @@ VK_CALLBACK_CONFIRMATION = os.environ.get('VK_CALLBACK_CONFIRMATION', '')
 
 TELEGRAM_ADMIN_ID = os.environ.get('TELEGRAM_ADMIN_ID', '')
 VK_ADMIN_ID = os.environ.get('VK_ADMIN_ID', '')
+
+# Use a separate test bot locally; webhook mode remains available explicitly.
+TELEGRAM_UPDATE_MODE = os.environ.get('TELEGRAM_UPDATE_MODE', 'polling')
