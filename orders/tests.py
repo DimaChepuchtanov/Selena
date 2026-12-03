@@ -3,7 +3,7 @@ from threading import Barrier
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
-from django.db import close_old_connections
+from django.db import close_old_connections, connections
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 
 from cart.models import CartItem
@@ -209,7 +209,8 @@ class ConcurrentCheckoutTests(TransactionTestCase):
                 barrier.wait(timeout=10)
                 return submit(*pair).status_code
             finally:
-                close_old_connections()
+                # Production CONN_MAX_AGE keeps healthy connections alive; close explicitly.
+                connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             outcomes = list(pool.map(worker, requests))
