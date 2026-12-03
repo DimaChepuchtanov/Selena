@@ -13,14 +13,14 @@ from django.views.decorators.http import require_POST
 
 from orders.models import MessengerLink, LinkChallenge, BotMessage, BotEvent, SellerPayment, Order
 from profile_.http import endpoint, body, fail, InvalidInput
-from .service import PROVIDERS, active_links, configured, bot_url, digest, enqueue, inbound
+from .service import PROVIDERS, active_links, configured, bot_url, digest, enqueue, inbound, process_telegram_update
 
 
 @endpoint(['GET'])
 def links(request):
     linked = {x.provider: x.external_id for x in active_links(request.user)}
     return JsonResponse({'results': [{'provider': p, 'configured': configured(p), 'external_id': linked.get(p),
-                                      'url': bot_url(p) if configured(p) else ''} for p in PROVIDERS]})
+                                      'url': bot_url(p) if configured(p) else '', 'mode': settings.TELEGRAM_UPDATE_MODE if p == 'telegram' else 'callback'} for p in PROVIDERS]})
 
 
 @endpoint(['POST', 'DELETE'])
@@ -59,8 +59,10 @@ def link_action(request, provider):
         raise InvalidInput('Некорректный код.')
     challenge = LinkChallenge.objects.select_for_update().filter(user=request.user, provider=provider, token_hash=digest(token),
                                                                 expires_at__gt=timezone.now()).first()
-    if not challenge or not challenge.external_id or challenge.attempts >= 5:
-        return fail('Ключ недействителен. Начните подключение заново.', 409)
+    if not challenge or challenge.attempts >= 5:
+        return fail('Ключ истёк или исчерпаны попытки. Начните подключение заново.', 409)
+    if not challenge.external_id:
+        return fail('Бот ещё не получил команду привязки. Откройте бота и отправьте команду.', 409)
     challenge.attempts += 1
     challenge.save(update_fields=['attempts'])
     if not hmac.compare_digest(challenge.code_hash, digest(challenge.token_hash+':'+code)):
@@ -83,7 +85,8 @@ def webhook(request, provider):
         return fail('Мессенджер не настроен.', 404)
     if provider == 'telegram':
         secret = settings.TELEGRAM_WEBHOOK_SECRET
-        if not hmac.compare_digest(request.headers.get('X-Telegram-Bot-Api-Secret-Token',''), secret):
+        supplied = request.headers.get('X-Telegram-Bot-Api-Secret-Token','')
+        if settings.TELEGRAM_UPDATE_MODE != 'webhook' or not secret or not supplied.isascii() or not hmac.compare_digest(supplied, secret):
             return fail('Доступ запрещён.', 403)
     try:
         data = body(request)
@@ -105,18 +108,9 @@ def webhook(request, provider):
             return HttpResponse('ok')
         event_id = str(data.get('event_id') or f'{external_id}:{message.get("id") or message.get("conversation_message_id")}')
     else:
-        message = data.get('message', {})
-        if not isinstance(message, dict):
-            return JsonResponse({'ok': True})
-        sender, chat = message.get('from'), message.get('chat')
-        if not isinstance(sender, dict) or not isinstance(chat, dict):
-            return JsonResponse({'ok': True})
-        external_id = sender.get('id')
-        if type(external_id) is not int or external_id <= 0 or chat.get('type') != 'private' or chat.get('id') != external_id:
-            return JsonResponse({'ok': True})
-        if type(data.get('update_id')) is not int:
+        if not process_telegram_update(data):
             return fail('Нет идентификатора события.')
-        event_id = str(data['update_id'])
+        return JsonResponse({'ok': True})
     text = message.get('text')
     if isinstance(text,str) and 0<len(text)<=4096 and len(event_id)<=100:
         _, created = BotEvent.objects.get_or_create(provider=provider, event_id=event_id)

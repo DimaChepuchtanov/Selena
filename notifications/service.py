@@ -3,14 +3,19 @@ import hashlib
 import hmac
 import json
 import secrets
+import logging
+import re
 from datetime import timedelta
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
-from orders.models import MessengerLink, LinkChallenge, BotMessage, Order
+from orders.models import MessengerLink, LinkChallenge, BotMessage, Order, BotEvent
+
+logger = logging.getLogger(__name__)
 
 PROVIDERS = ('telegram', 'vk')
 STATUS = dict(Order._meta.get_field('status').choices)
@@ -28,12 +33,15 @@ def active_links(user):
 
 def configured(provider):
     if provider == 'telegram':
-        return bool(settings.TELEGRAM_BOT_TOKEN and settings.TELEGRAM_BOT_USERNAME and settings.TELEGRAM_WEBHOOK_SECRET)
+        username = settings.TELEGRAM_BOT_USERNAME.strip().lstrip('@')
+        mode = settings.TELEGRAM_UPDATE_MODE
+        return bool(settings.TELEGRAM_BOT_TOKEN.strip() and re.fullmatch(r'[A-Za-z0-9_]{5,32}', username) and
+                    (mode == 'polling' or (mode == 'webhook' and settings.TELEGRAM_WEBHOOK_SECRET)))
     return bool(settings.VK_BOT_TOKEN and settings.VK_GROUP_ID and settings.VK_CALLBACK_SECRET and settings.VK_CALLBACK_CONFIRMATION)
 
 
 def bot_url(provider):
-    return ('https://t.me/' + settings.TELEGRAM_BOT_USERNAME.lstrip('@') if provider == 'telegram'
+    return ('https://t.me/' + settings.TELEGRAM_BOT_USERNAME.strip().lstrip('@') if provider == 'telegram'
             else 'https://vk.com/im?sel=-' + settings.VK_GROUP_ID)
 
 
@@ -85,9 +93,14 @@ def notify_order(order, event):
 
 def inbound(provider, external_id, text):
     command, _, arg = text.strip().partition(' ')
+    if provider == 'telegram' and command.startswith('/'):
+        command = command.split('@', 1)[0]
     if command in ('/start', '/link') and arg:
         challenge = LinkChallenge.objects.select_for_update().filter(
             provider=provider, token_hash=digest(arg.strip()), expires_at__gt=timezone.now()).first()
+        if challenge and challenge.external_id == external_id:
+            enqueue(provider, external_id, 'Код уже запрошен. Проверьте предыдущее сообщение или создайте новый ключ на сайте.')
+            return
         if challenge and not challenge.external_id:
             if MessengerLink.objects.filter(provider=provider, external_id=external_id, active=True).exclude(user=challenge.user).exists():
                 enqueue(provider, external_id, 'Этот аккаунт уже подключён. Сначала отвяжите его в магазине.')
@@ -136,8 +149,8 @@ def transport(message):
     if message.provider == 'telegram':
         if not settings.TELEGRAM_BOT_TOKEN:
             raise RuntimeError('Telegram not configured')
-        url = 'https://api.telegram.org/bot' + settings.TELEGRAM_BOT_TOKEN + '/sendMessage'
-        data = {'chat_id': message.external_id, 'text': message.text}
+        telegram_call('sendMessage', {'chat_id': message.external_id, 'text': message.text})
+        return
     elif message.provider == 'vk':
         if not settings.VK_BOT_TOKEN:
             raise RuntimeError('VK not configured')
@@ -172,8 +185,9 @@ def dispatch_one():
         try:
             transport(message)
             message.state = 'sent'
-        except Exception:
-            # Do not store exception text: URLs may contain credentials.
+        except Exception as exc:
+            # Never log exception text or request URL: these can contain credentials.
+            logger.warning('Bot delivery failed: provider=%s message=%s reason=%s', message.provider, message.pk, safe_error(exc))
             message.attempts += 1
             message.state = 'failed' if message.attempts >= 10 else 'queued'
             message.next_attempt = timezone.now() + timedelta(seconds=min(3600, 10 * 2 ** message.attempts))
@@ -181,3 +195,74 @@ def dispatch_one():
         message.text = '[код удалён]'
     message.save(update_fields=['state','attempts','next_attempt','text'])
     return True
+
+def safe_error(exc):
+    if isinstance(exc, HTTPError):
+        return 'HTTP ' + str(exc.code)
+    if isinstance(exc, URLError):
+        return 'network error'
+    if isinstance(exc, TelegramError):
+        return 'Telegram API ' + str(exc.code)
+    return type(exc).__name__
+
+
+class TelegramError(RuntimeError):
+    def __init__(self, code):
+        self.code = code if type(code) is int else 0
+        super().__init__('Telegram API error')
+
+
+def telegram_call(method, data=None):
+    if method not in ('getMe', 'getWebhookInfo', 'getUpdates', 'sendMessage'):
+        raise ValueError('Unsupported Telegram API method')
+    url = 'https://api.telegram.org/bot' + settings.TELEGRAM_BOT_TOKEN.strip() + '/' + method
+    req = Request(url, data=json.dumps(data or {}).encode(), headers={'Content-Type':'application/json'}, method='POST')
+    with urlopen(req, timeout=10) as response:  # nosec B310
+        result = json.loads(response.read(2097152))
+    if not isinstance(result, dict) or not result.get('ok'):
+        raise TelegramError(result.get('error_code') if isinstance(result, dict) else 0)
+    return result['result']
+
+
+@transaction.atomic
+def process_telegram_update(data):
+    if not isinstance(data, dict) or type(data.get('update_id')) is not int:
+        return False
+    message = data.get('message')
+    if not isinstance(message, dict):
+        return True
+    sender, chat = message.get('from'), message.get('chat')
+    if not isinstance(sender, dict) or not isinstance(chat, dict):
+        return True
+    external_id = sender.get('id')
+    if type(external_id) is not int or external_id <= 0 or sender.get('is_bot') or chat.get('type') != 'private' or chat.get('id') != external_id:
+        return True
+    text = message.get('text')
+    if isinstance(text, str) and 0 < len(text) <= 4096:
+        _, created = BotEvent.objects.get_or_create(provider='telegram', event_id=str(data['update_id']))
+        if created:
+            inbound('telegram', str(external_id), text)
+    return True
+
+
+class TelegramPoller:
+    """One worker, at-least-once input processing. No automatic webhook deletion."""
+    def __init__(self):
+        self.offset = None
+
+    def poll(self):
+        if settings.TELEGRAM_UPDATE_MODE != 'polling' or not configured('telegram'):
+            return 0
+        params = {'timeout': 0, 'limit': 20, 'allowed_updates': ['message']}
+        if self.offset is not None:
+            params['offset'] = self.offset
+        updates = telegram_call('getUpdates', params)
+        if not isinstance(updates, list):
+            raise RuntimeError('Invalid updates response')
+        count = 0
+        for update in updates:
+            if not process_telegram_update(update):
+                raise RuntimeError('Invalid update ID')
+            self.offset = update['update_id'] + 1
+            count += 1
+        return count

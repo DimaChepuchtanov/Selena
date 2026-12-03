@@ -79,3 +79,5 @@ VK_CALLBACK_CONFIRMATION = os.environ.get('VK_CALLBACK_CONFIRMATION', '')
 
 TELEGRAM_ADMIN_ID = os.environ.get('TELEGRAM_ADMIN_ID', '')
 VK_ADMIN_ID = os.environ.get('VK_ADMIN_ID', '')
+
+TELEGRAM_UPDATE_MODE = 'webhook'
