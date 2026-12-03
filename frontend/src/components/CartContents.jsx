@@ -11,6 +11,7 @@ export function CartContents({onNavigate,full=false}){
  const rows=<div className="cart-lines">
  {shop.error&&<div role="alert" className="profile-warning">{shop.error} <button type="button" className="sz-quiet" onClick={shop.refresh}>Повторить</button></div>}
  {shop.notice&&<p role="status">{shop.notice}</p>}
+ {shop.busy&&<p role="status" className="sz-muted">Сохраняем изменения корзины…</p>}
  {shop.loading?<p role="status">Загружаем корзину...</p>:!shop.cart.length?<p>В корзине пока нет товаров.</p>:<>
  <div className="cart-toolbar"><label><input ref={selectAll} type="checkbox" checked={eligible.length>0&&chosen.length===eligible.length} disabled={!shop.canEdit||!eligible.length} onChange={e=>shop.selectItems(eligible.map(i=>i.id),e.target.checked)}/> Выбрать всё</label><button type="button" className="sz-quiet" disabled={!shop.canEdit} onClick={()=>setConfirm(true)}>Очистить корзину</button></div>
  {confirm&&<div className="profile-warning" role="group" aria-label="Подтверждение очистки"><p>Удалить все товары из корзины?</p><button type="button" disabled={!shop.canEdit} onClick={()=>{setConfirm(false);shop.clearCart();}}>Удалить все товары</button> <button type="button" onClick={()=>setConfirm(false)}>Отмена</button></div>}
