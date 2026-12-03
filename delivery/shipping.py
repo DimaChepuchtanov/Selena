@@ -131,6 +131,8 @@ def reconcile(order_id,action,external='',number=''):
 @transaction.atomic
 def claim_tracking(order_id):
     order=Order.objects.select_for_update().get(pk=order_id)
+    if order.status not in ('accepted','assembling','shipped') or not (order.tracking_number or order.shipment.get('external_id')):
+        raise carriers.CarrierError('Нет активного отправления.')
     last=parse_datetime(order.shipment.get('tracking_attempted_at') or '')
     if last and last>timezone.now()-MANUAL_COOLDOWN:
         if order.shipment.get('tracking_error') or not order.shipment.get('checked_at'):
@@ -166,13 +168,15 @@ def refresh_order(order_id):
         event={k:str(event.get(k,'') or '')[:250] for k in ('code','label','date','location','source')} | {'delivered':event.get('delivered') is True}
         if not event['label'] or len(new_number)>100:
             raise carriers.CarrierError('Пустой статус перевозчика.')
-    except Exception:
+    except Exception as exc:
         with transaction.atomic():
             locked=Order.objects.select_for_update().get(pk=order_id)
             if locked.shipment.get('external_id','')==external and locked.tracking_number==number:
                 locked.shipment={**locked.shipment,'error':'Не удалось обновить статус перевозчика.','tracking_error':True}
                 locked.tracking_due=timezone.now()+TRACK_INTERVAL
                 locked.save(update_fields=['shipment','tracking_due'])
+        if isinstance(exc,carriers.CarrierError):
+            raise exc from None
         raise carriers.CarrierError('Не удалось обновить статус перевозчика.') from None
     with transaction.atomic():
         locked=Order.objects.select_for_update().get(pk=order_id)
@@ -187,7 +191,7 @@ def refresh_order(order_id):
         locked.tracking_number=new_number
         locked.tracking_due=timezone.now()+TRACK_INTERVAL
         fields=['shipment','tracking_number','tracking_due']
-        if event['delivered'] and locked.status=='shipped' and not locked.shipment.get('test',False) and not (provider=='cdek' and settings.CDEK_TEST_MODE=='1' and event.get('source')!='17track'):
+        if event['delivered'] and locked.status=='shipped' and not locked.shipment.get('test',False) and not (provider=='cdek' and settings.CDEK_TEST_MODE=='1' and event.get('source')!='cdek_public'):
             locked.status='delivered'
             locked.stock_reserved=False
             locked.tracking_due=None

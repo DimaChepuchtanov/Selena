@@ -100,7 +100,5 @@ POST_TRACKING_PASSWORD = os.environ.get('POST_TRACKING_PASSWORD', '')
 DELIVERY_CREATE_ENABLED = os.environ.get('DELIVERY_CREATE_ENABLED', '0')
 DELIVERY_TRACKING_ENABLED = os.environ.get('DELIVERY_TRACKING_ENABLED', '1')
 
-# No-contract tracking via the documented 17TRACK API. Only tracking numbers are sent.
-TRACK17_API_KEY = os.environ.get('TRACK17_API_KEY', '')
-TRACK17_CDEK_CODE = os.environ.get('TRACK17_CDEK_CODE', '')
-TRACK17_POST_CODE = os.environ.get('TRACK17_POST_CODE', '')
+# Public CDEK website adapter: enable only after confirming permitted access and live response.
+CDEK_PUBLIC_TRACKING_ENABLED = os.environ.get('CDEK_PUBLIC_TRACKING_ENABLED', '0')

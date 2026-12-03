@@ -11,3 +11,8 @@ class DeliveryAddress(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['user','service'], name='delivery_unique_service')]
+
+
+class TrackingQuota(models.Model):
+    provider = models.CharField(max_length=20, primary_key=True)
+    attempts = models.JSONField(default=list)

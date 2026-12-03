@@ -5,8 +5,6 @@ from decimal import Decimal, ROUND_CEILING
 from urllib.parse import urlencode, quote
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
-from xml.etree import ElementTree as ET  # nosec B405
-from xml.sax.saxutils import escape
 
 from django.conf import settings
 from django.core.cache import cache
@@ -44,7 +42,7 @@ def cdek_base():
 
 
 def available(provider, tracking=False):
-    if tracking and provider in ('cdek','russian_post') and settings.TRACK17_API_KEY.strip():
+    if tracking and provider=='cdek' and settings.CDEK_PUBLIC_TRACKING_ENABLED=='1':
         return True
     if provider=='cdek':
         return bool(settings.CDEK_CLIENT_ID and settings.CDEK_CLIENT_SECRET)
@@ -190,32 +188,16 @@ def create(order,p):
 
 
 def postal_tracking(number):
-    ns='http://russianpost.org/operationhistory/data'
-    soap=f'''<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:oper="http://russianpost.org/operationhistory" xmlns:data="{ns}" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soap:Header/><soap:Body><oper:getOperationHistory><data:OperationHistoryRequest><data:Barcode>{escape(number)}</data:Barcode><data:MessageType>0</data:MessageType><data:Language>RUS</data:Language></data:OperationHistoryRequest><data:AuthorizationHeader soapenv:mustUnderstand="1"><data:login>{escape(settings.POST_TRACKING_LOGIN)}</data:login><data:password>{escape(settings.POST_TRACKING_PASSWORD)}</data:password></data:AuthorizationHeader></oper:getOperationHistory></soap:Body></soap:Envelope>'''
-    raw=request('https://tracking.russianpost.ru/rtm34','POST',soap.encode(),{'Content-Type':'application/soap+xml; charset=utf-8'},True)
-    if b'\x00' in raw or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
-        raise CarrierError('Некорректный XML.')
-    try:
-        root=ET.fromstring(raw)  # nosec B314
-        records=root.findall('.//{*}historyRecord')
-        if not records: raise CarrierError('События отслеживания пока отсутствуют.')
-        r=max(records,key=lambda item:item.findtext('.//{*}OperDate',''))
-        code=r.findtext('.//{*}OperType/{*}Id','')
-        label=r.findtext('.//{*}OperType/{*}Name','')
-        attr=r.findtext('.//{*}OperAttr/{*}Name','')
-        date=r.findtext('.//{*}OperDate','')
-        city=r.findtext('.//{*}OperationAddress/{*}Description','')
-        return {'code':code,'label':' / '.join(x for x in (label,attr) if x),'date':date,'location':city,'delivered':code=='2'},number
-    except ET.ParseError:
-        raise CarrierError('Некорректный ответ отслеживания.') from None
+    from .providers.russian_post import lookup
+    return lookup(number)
 
 
 def tracking(provider,external_id,number):
-    # Prefer the aggregator for manually entered real tracking numbers.
-    # Registered contract shipments retain their official provider API.
-    if number and settings.TRACK17_API_KEY.strip() and (not external_id or not available(provider)):
-        from .tracking17 import lookup
-        return lookup(provider,number),number
+    # Manual CDEK shipments use the public site if explicitly enabled.
+    # Contract-created shipments keep using their authenticated API.
+    if provider=='cdek' and number and not external_id and settings.CDEK_PUBLIC_TRACKING_ENABLED=='1':
+        from .providers.cdek import lookup
+        return lookup(number),number
     if provider=='cdek':
         result=cdek('/orders/'+quote(external_id,safe='') if external_id else '/orders',params=None if external_id else {'cdek_number':number})
         entity=result.get('entity') or {}
@@ -231,9 +213,6 @@ def tracking(provider,external_id,number):
         except CarrierError:
             row=post('/1.0/backlog/'+quote(external_id,safe=''))
         number=str(row.get('barcode') or row.get('bar-code') or '')
-    if number and settings.TRACK17_API_KEY.strip() and not (settings.POST_TRACKING_LOGIN and settings.POST_TRACKING_PASSWORD):
-        from .tracking17 import lookup
-        return lookup(provider,number),number
     if number and not available('russian_post',tracking=True):
         return {'code':'NUMBER_ASSIGNED','label':'Присвоен трек-номер','date':'','location':'','delivered':False},number
     if not number:

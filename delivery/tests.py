@@ -220,12 +220,13 @@ class DeliveryTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.shipment['batch_state'],'unknown')
 
-    @override_settings(TRACK17_API_KEY='test-key',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='',CDEK_TEST_MODE='1',TRACK17_CDEK_CODE='123')
+
+    @override_settings(CDEK_PUBLIC_TRACKING_ENABLED='1',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='',CDEK_TEST_MODE='1')
     def test_no_contract_customer_and_admin_share_cooldown(self):
-        Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='TRACK1',shipment={'state':'manual'})
+        Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='1234567890',shipment={'state':'manual'})
         url=f'/api/profile/orders/{self.order.pk}/tracking/'
-        event={**EVENT,'delivered':False,'label':'В пути','code':'InTransit','source':'17track'}
-        with patch('delivery.tracking17.lookup',return_value=event) as mock:
+        event={**EVENT,'delivered':False,'label':'В пути','code':'IN_TRANSIT','source':'cdek_public'}
+        with patch('delivery.providers.cdek.lookup',return_value=event) as mock:
             self.assertEqual(Client().post(url).status_code,401)
             self.client.force_login(self.other)
             self.assertEqual(self.client.post(url).status_code,404)
@@ -235,33 +236,52 @@ class DeliveryTests(TestCase):
             self.assertEqual(r.json()['shipment']['tracking']['label'],'В пути')
             self.assertEqual(len(r.json()['shipment']['history']),1)
             self.assertEqual(self.post_action('refresh').status_code,200)
-            mock.assert_called_once_with('cdek','TRACK1')
+            mock.assert_called_once_with('1234567890')
         self.order.refresh_from_db()
         self.assertGreater(self.order.tracking_due,timezone.now()+timedelta(hours=3,minutes=59))
         self.assertLessEqual(self.order.tracking_due,timezone.now()+timedelta(hours=4))
 
-    @override_settings(TRACK17_API_KEY='test-key',TRACK17_POST_CODE='456',POST_TRACKING_LOGIN='',POST_TRACKING_PASSWORD='')
-    def test_17track_post_registration_and_parsing(self):
-        from .tracking17 import lookup
-        missing={'rejected':[{'number':'12345678901234','error':{'code':-18019902}}]}
-        registered={'accepted':[{'number':'12345678901234','carrier':456}]}
-        with patch('delivery.tracking17.call',side_effect=[missing,registered]) as call:
-            self.assertEqual(lookup('russian_post','12345678901234')['code'],'Pending')
-            self.assertEqual(call.call_args.args,('register','12345678901234',456))
-        info={'accepted':[{'number':'12345678901234','carrier':456,'track_info':{'latest_status':{'status':'Delivered'},'latest_event':{'description':'Вручено','location':'Пермь','time_iso':'2026-12-03T12:00:00Z'}}}]}
-        with patch('delivery.tracking17.call',return_value=info) as call:
-            event,num=carriers.tracking('russian_post','','12345678901234')
+    @override_settings(CDEK_PUBLIC_TRACKING_ENABLED='1',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='',CDEK_TEST_MODE='1')
+    def test_public_cdek_request_and_parsing(self):
+        # Synthetic candidate shape; not an assertion about the live endpoint contract.
+        payload={'data':{'track':'1234567890','statuses':[{'code':'DELIVERED','name':'Вручено','dateTime':'2026-12-03T12:00:00+03:00','city':'Пермь'},{'code':'IN_TRANSIT','name':'В пути','dateTime':'2026-12-01T12:00:00+03:00'}]}}
+        with patch('delivery.carriers.request',return_value=payload) as mock:
+            event,number=carriers.tracking('cdek','','1234567890')
             self.assertTrue(event['delivered'])
-            self.assertEqual(event['source'],'17track')
-            self.assertEqual(num,'12345678901234')
-            call.assert_called_once_with('gettrackinfo','12345678901234',456)
+            self.assertEqual(event['source'],'cdek_public')
+            self.assertEqual(number,'1234567890')
+            self.assertEqual(mock.call_args.args[0],'https://www.cdek.ru/api-site/track/info/?track=1234567890&locale=ru&token=&phone=')
+        from delivery.providers.cdek import parse
+        for invalid in ({'error':'authorization required'}, {'data':{'track':'99999','statuses':payload['data']['statuses']}}, {'data':{'unknown':True}}):
+            with self.assertRaises(carriers.CarrierError):
+                parse(invalid,'1234567890')
 
-    @override_settings(TRACK17_API_KEY='test-key',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='',CDEK_TEST_MODE='1')
-    def test_17track_real_manual_delivery_with_default_test_mode(self):
-        Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='TRACK1',shipment={'state':'manual'})
-        with patch('delivery.tracking17.lookup',return_value={**EVENT,'source':'17track'}):
+    @override_settings(CDEK_PUBLIC_TRACKING_ENABLED='1',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='',CDEK_TEST_MODE='1')
+    def test_public_cdek_real_manual_delivery_with_default_test_mode(self):
+        Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='1234567890',shipment={'state':'manual'})
+        with patch('delivery.providers.cdek.lookup',return_value={**EVENT,'source':'cdek_public'}):
             r=self.client.post(f'/api/profile/orders/{self.order.pk}/tracking/')
             self.assertEqual(r.status_code,200,r.content)
             self.assertEqual(r.json()['status'],'delivered')
         self.order.refresh_from_db()
         self.assertIsNone(self.order.tracking_due)
+
+    @override_settings(POST_TRACKING_LOGIN='tracking-login',POST_TRACKING_PASSWORD='tracking-password')
+    def test_postal_shared_rolling_quota(self):
+        from delivery.models import TrackingQuota
+        from delivery.providers.russian_post import reserve_request
+        TrackingQuota.objects.create(provider='russian_post',attempts=[timezone.now().isoformat()]*90)
+        with patch('delivery.carriers.request') as mock:
+            with self.assertRaises(carriers.CarrierError):
+                carriers.postal_tracking('12345678901234')
+            mock.assert_not_called()
+        TrackingQuota.objects.filter(provider='russian_post').update(attempts=[(timezone.now()-timedelta(hours=25)).isoformat()]*90)
+        reserve_request()
+        self.assertEqual(len(TrackingQuota.objects.get(provider='russian_post').attempts),1)
+
+    @override_settings(CDEK_PUBLIC_TRACKING_ENABLED='0',CDEK_CLIENT_ID='',CDEK_CLIENT_SECRET='')
+    def test_public_cdek_disabled_no_external_request(self):
+        Order.objects.filter(pk=self.order.pk).update(status='shipped',tracking_number='1234567890',shipment={'state':'manual'})
+        with patch('delivery.carriers.request') as mock:
+            self.assertEqual(self.post_action('refresh').status_code,409)
+            mock.assert_not_called()
