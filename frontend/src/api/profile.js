@@ -17,3 +17,7 @@ export const cartApi={
  select:(owner,ids,selected)=>profileRequest('cart/',{owner,method:'PATCH',payload:{ids,selected}}),
  quote:async items=>request('/api/cart/quote/',{method:'POST',headers:{'X-CSRFToken':await ensureCsrfToken(),'Content-Type':'application/json'},body:JSON.stringify({items}),cache:'no-store'}),
 };
+
+export const getCheckout=owner=>profileRequest('orders/checkout/',{owner});
+export const submitOrder=(owner,payload)=>profileRequest('orders/',{owner,method:'POST',payload});
+export const cancelOrder=(owner,id)=>profileRequest('orders/'+encodeURIComponent(id)+'/cancel/',{owner,method:'POST',payload:{}});

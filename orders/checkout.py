@@ -35,12 +35,17 @@ def snapshot(cart, lock=False):
     return chosen, excluded, by_id
 
 
+def quote_data(user, items):
+    digest = hashlib.sha256(json.dumps(items, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return {'owner': str(user.pk), 'digest': digest}
+
+
 def preview(request):
     cart = Cart.objects.filter(user=request.user).first()
     items, excluded, _ = snapshot(cart)
     return JsonResponse({'enabled': settings.ORDER_CHECKOUT_ENABLED, 'items': items,
                          'excluded': excluded, 'total': sum(x['price'] * x['quantity'] for x in items),
-                         'quote': signing.dumps({'owner': str(request.user.pk), 'items': items}, salt=SALT)})
+                         'quote': signing.dumps(quote_data(request.user, items), salt=SALT)})
 
 
 @transaction.atomic
@@ -69,7 +74,7 @@ def create_order(request, serialize):
     except signing.BadSignature:
         return fail('Расчёт заказа устарел. Обновите его.', 409)
     items, _, products = snapshot(cart, lock=True)
-    if quote != {'owner': str(request.user.pk), 'items': items} or not items:
+    if quote != quote_data(request.user, items) or not items:
         return fail('Корзина, цены или наличие изменились. Обновите расчёт.', 409)
     order = Order.objects.create(
         number='SZ-' + uuid4().hex.upper(), user=request.user, checkout_token=token,

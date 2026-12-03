@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {safeNext, loginPath, sessionState, sessionFailure, isAdmin} from '../src/utils/authRoutes.js';
 
 test('preserves valid profile and management deep links', () => {
-  for (const path of ['/','/profile','/profile/','/catalog?category=art#top','/manage/products/new','/manage/products/123/edit','/product/abc','/product.html?slug=abc']) assert.equal(safeNext(path),path);
+  for (const path of ['/','/profile','/profile/','/cart','/checkout','/order-success/12345678-1234-1234-1234-123456789abc','/catalog?category=art#top','/manage/products/new','/manage/products/123/edit','/product/abc','/product.html?slug=abc']) assert.equal(safeNext(path),path);
 });
 test('rejects external, malformed, server and recursive destinations', () => {
   for (const path of [null,'','https://evil.example','//evil.example','/\\evil.example','/\n/evil.example','/auth','/reg?tab=register','/api/me/','/user/logout/','/manage/../auth','/%2f%2fevil.example','/not-found']) assert.equal(safeNext(path),'/profile',String(path));

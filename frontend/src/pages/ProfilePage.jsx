@@ -7,14 +7,14 @@ import {useAuth} from '../context/AuthContext';
 import {useShop} from '../context/ShopContext';
 import {isAdmin} from '../utils/authRoutes';
 import {priceLabel} from '../utils/format';
-import {getDelivery,saveDelivery,getOrders,getOrder} from '../api/profile';
+import {getDelivery,saveDelivery,getOrders,getOrder,cancelOrder} from '../api/profile';
 
 export const stages=[['pending','Ожидает оплаты'],['accepted','Принят'],['assembling','Собирается'],['shipped','Передан в доставку'],['delivered','Получен']];
 const label=status=>status==='cancelled'?'Отменён':stages.find(([key])=>key===status)?.[1]||'Неизвестный статус';
 const date=value=>new Date(value).toLocaleDateString('ru-RU');
 const tabs=[['active','Активные заказы'],['cart','Моя корзина'],['history','История заказов'],['delivery','Данные доставки'],['overview','Обзор']];
 const common=[['fio','ФИО получателя',true],['phone','Телефон',true,'tel'],['region','Регион']];
-const fields={
+export const deliveryFields={
  cdek:[...common,['email','Электронная почта',false,'email'],['country','Страна'],['city','Город',true],['postal_code','Почтовый индекс']],
  russian_post:[...common,['index','Почтовый индекс',true],['place','Населённый пункт',true],['street','Улица',true],['house','Дом',true],['corpus','Корпус'],['building','Строение'],['room','Квартира / офис']],
 };
@@ -38,27 +38,30 @@ function OrderDetails({owner,id}){
  return <Resource state={state}>{order=><div className="profile-order-details">
  <h3>Состав заказа</h3>{order.items.map((item,i)=><div className="profile-list-row" key={i}><span>{item.name} × {item.quantity}</span><strong>{priceLabel(item.price*item.quantity)}</strong></div>)}
  <h3>Доставка</h3>{Object.entries(order.delivery||{}).length?<dl>{Object.entries(order.delivery).map(([key,value])=><div key={key}><dt>{({service:'Служба доставки',fio:'Получатель',phone:'Телефон',address:'Адрес',city:'Город',delivery_point:'Пункт выдачи',index:'Индекс',place:'Населённый пункт',street:'Улица',house:'Дом',room:'Квартира'})[key]||key}</dt><dd>{typeof value==='object'?JSON.stringify(value):String(value)}</dd></div>)}</dl>:<p>Данные доставки не указаны.</p>}
+ {order.comment&&<p>Комментарий: {order.comment}</p>}
  {order.tracking_number&&<p>Трек-номер: <strong>{order.tracking_number}</strong></p>}
  <h3>История статусов</h3>{order.history.length?order.history.map((h,i)=><div className="profile-list-row" key={i}><span>{label(h.status)}</span><time>{new Date(h.changed_at).toLocaleString('ru-RU')}</time></div>):<p>Пока нет изменений статуса.</p>}
  </div>}</Resource>;
 }
-function OrderCard({order,owner}){
- const [open,setOpen]=useState(false);
+function OrderCard({order,owner,onCancelled}){
+ const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function cancel(){if(busy||!window.confirm('Отменить заказ №'+order.number+'?'))return;setBusy(true);setError('');try{await cancelOrder(owner,order.uuid);onCancelled();}catch(e){setError(e.message);}finally{setBusy(false);}}
  return <article className="profile-order-card"><header><div><h3>Заказ №{order.number}</h3><p>{date(order.created_at)}</p></div><span className="profile-order-status">{label(order.status)}</span></header>
  <Progress status={order.status}/>
  <p className="profile-hint">{order.items.map(i=>i.name+' × '+i.quantity).join(' · ')||'Состав заказа пока не указан'}</p>
  <footer><strong>{priceLabel(order.total)}</strong><button type="button" className="button button--outline" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Скрыть подробности':'Подробнее о заказе №'+order.number}</button></footer>
+ {order.can_cancel&&<button type="button" className="button button--outline" disabled={busy} onClick={cancel}>Отменить заказ</button>}{error&&<p role="alert" className="profile-warning">{error}</p>}
  {open&&<OrderDetails owner={owner} id={order.uuid}/>}</article>;
 }
 function Orders({owner,scope}){
  const state=useResource(()=>getOrders(owner,scope),[owner,scope]);
  return <><div className="profile-section-head"><div><h2>{scope==='active'?'Ваши активные заказы':'История заказов'}</h2><p className="profile-hint">{scope==='active'?'Следите за этапами выполнения и доставкой.':'Завершённые и отменённые заказы.'}</p></div><button type="button" className="button button--outline" onClick={state.retry}>Обновить</button></div>
- <Resource state={state}>{data=>data.results.length?data.results.map(order=><OrderCard key={order.uuid} order={order} owner={owner}/>):<div className="profile-empty"><span>✧</span><h3>{scope==='active'?'Активных заказов пока нет':'История заказов пока пуста'}</h3><Link className="button button--outline" to="/catalog">Перейти в каталог</Link></div>}</Resource></>;
+ <Resource state={state}>{data=>data.results.length?data.results.map(order=><OrderCard key={order.uuid} order={order} owner={owner} onCancelled={state.retry}/>):<div className="profile-empty"><span>✧</span><h3>{scope==='active'?'Активных заказов пока нет':'История заказов пока пуста'}</h3><Link className="button button--outline" to="/catalog">Перейти в каталог</Link></div>}</Resource></>;
 }
 function DeliveryForm({owner,service,initial}){
  const [values,setValues]=useState(initial||{}),[saving,setSaving]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const mode=values.mode||'point';
- const list=service==='cdek'?[...fields.cdek,mode==='point'?['delivery_point','Код ПВЗ СДЭК',true]:['address','Адрес доставки',true]]:fields.russian_post;
+ const list=service==='cdek'?[...deliveryFields.cdek,mode==='point'?['delivery_point','Код ПВЗ СДЭК',true]:['address','Адрес доставки',true]]:deliveryFields.russian_post;
  function change(key,value){setValues(v=>({...v,[key]:value}));setNotice('');}
  async function submit(e){e.preventDefault();setSaving(true);setError('');setNotice('');try{const data=Object.fromEntries(list.map(([k])=>[k,values[k]||'']));if(service==='cdek')data.mode=mode;const result=await saveDelivery(owner,service,data);setValues(result);setNotice('Данные доставки сохранены.');}catch(e){setError(e.message);}finally{setSaving(false);}}
  return <form className="profile-form" onSubmit={submit}>
