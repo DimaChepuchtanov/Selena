@@ -57,6 +57,8 @@ def status_text(order):
         text += f' Стоимость товаров и доставки: {order.total + order.shipping_cost} ₽.'
     if order.tracking_number:
         text += f' Трек-номер: {order.tracking_number}.'
+    if order.shipment.get('tracking',{}).get('label'):
+        text += ' Доставка: ' + order.shipment['tracking']['label'] + '.'
     if order.reserve_until and order.payment_status in ('not_invoiced', 'awaiting'):
         text += ' Резерв до ' + timezone.localtime(order.reserve_until).strftime('%d.%m.%Y %H:%M %Z') + '.'
     return text
@@ -69,7 +71,7 @@ def notify_order(order, event):
         if len(items) > 12:
             lines += f'\nЕщё позиций: {len(items)-12}. Полный состав в личном кабинете.'
         delivery = order.delivery_snapshot
-        address = ', '.join(str(delivery.get(k, ''))[:180] for k in ('city','place','index','street','house','corpus','building','room','delivery_point','address') if delivery.get(k))
+        address = ', '.join(str(delivery.get(k, ''))[:180] for k in ('city','place','index','street','house','corpus','building','room','delivery_point','point_address','address') if delivery.get(k))
         text = (f'Заявка № {order.number} получена.\n{lines}\nСтоимость товаров: {order.total} ₽.\n'
                 f'Получатель: {delivery.get("fio","")}\nДоставка: {delivery.get("service","")} {address}\n'
                 'Администратор согласует доставку и подтвердит заказ. Не переводите деньги до подтверждения.')

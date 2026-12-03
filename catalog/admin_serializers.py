@@ -16,6 +16,10 @@ class ProductWriteSerializer(serializers.Serializer):
     describe = serializers.CharField(allow_blank=True, required=False, default='')
     price = serializers.IntegerField(min_value=0)
     stock = serializers.IntegerField(min_value=0)
+    weight_g = serializers.IntegerField(min_value=0, max_value=30000, required=False)
+    length_cm = serializers.IntegerField(min_value=0, max_value=200, required=False)
+    width_cm = serializers.IntegerField(min_value=0, max_value=200, required=False)
+    height_cm = serializers.IntegerField(min_value=0, max_value=200, required=False)
     catalog = serializers.PrimaryKeyRelatedField(queryset=ProductCatalog.objects.all())
     is_published = serializers.BooleanField(default=False, required=False)
 
@@ -59,6 +63,7 @@ class AdminProductSerializer(serializers.ModelSerializer):
         fields = (
             'uuid', 'name', 'describe', 'price', 'stock', 'catalog',
             'catalog_name', 'catalog_code', 'is_published', 'created_at', 'images',
+            'weight_g', 'length_cm', 'width_cm', 'height_cm',
         )
 
     def get_images(self, obj):

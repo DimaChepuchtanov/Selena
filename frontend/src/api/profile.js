@@ -25,3 +25,9 @@ export const cancelOrder=(owner,id)=>profileRequest('orders/'+encodeURIComponent
 export const getMessengers=owner=>profileRequest('messengers/',{owner});
 export const messengerAction=(owner,provider,payload)=>profileRequest('messengers/'+provider+'/',{owner,method:'POST',payload});
 export const unlinkMessenger=(owner,provider)=>profileRequest('messengers/'+provider+'/',{owner,method:'DELETE'});
+
+export const searchCities=(owner,q)=>profileRequest('delivery/cities/?q='+encodeURIComponent(q),{owner});
+export const searchPoints=(owner,code)=>profileRequest('delivery/points/?city_code='+encodeURIComponent(code),{owner});
+export const estimateDelivery=(owner,payload)=>profileRequest('delivery/estimate/',{owner,method:'POST',payload});
+
+export const checkTracking=(owner,id)=>profileRequest('orders/'+encodeURIComponent(id)+'/tracking/',{owner,method:'POST',payload:{}});

@@ -38,3 +38,24 @@ VK_ADMIN_ID = os.environ.get('VK_ADMIN_ID', '')
 
 # Use a separate test bot locally; webhook mode remains available explicitly.
 TELEGRAM_UPDATE_MODE = os.environ.get('TELEGRAM_UPDATE_MODE', 'polling')
+
+# Carrier integrations are disabled unless configured. Creation requires explicit opt-in.
+CDEK_CLIENT_ID = os.environ.get('CDEK_CLIENT_ID', '')
+CDEK_CLIENT_SECRET = os.environ.get('CDEK_CLIENT_SECRET', '')
+CDEK_TEST_MODE = os.environ.get('CDEK_TEST_MODE', '1')
+CDEK_ORIGIN_CITY_CODE = os.environ.get('CDEK_ORIGIN_CITY_CODE', '')
+CDEK_ORIGIN_POINT = os.environ.get('CDEK_ORIGIN_POINT', '')
+CDEK_TARIFF_POINT = os.environ.get('CDEK_TARIFF_POINT', '136')
+CDEK_TARIFF_COURIER = os.environ.get('CDEK_TARIFF_COURIER', '137')
+POST_TOKEN = os.environ.get('POST_TOKEN', '')
+POST_USER_KEY = os.environ.get('POST_USER_KEY', '')
+POST_ORIGIN_INDEX = os.environ.get('POST_ORIGIN_INDEX', '')
+POST_MAIL_TYPE = os.environ.get('POST_MAIL_TYPE', 'POSTAL_PARCEL')
+POST_MAIL_CATEGORY = os.environ.get('POST_MAIL_CATEGORY', 'ORDINARY')
+POST_TRACKING_LOGIN = os.environ.get('POST_TRACKING_LOGIN', '')
+POST_TRACKING_PASSWORD = os.environ.get('POST_TRACKING_PASSWORD', '')
+DELIVERY_CREATE_ENABLED = os.environ.get('DELIVERY_CREATE_ENABLED', '0')
+DELIVERY_TRACKING_ENABLED = os.environ.get('DELIVERY_TRACKING_ENABLED', '1')
+
+# Public CDEK website adapter: enable only after confirming permitted access and live response.
+CDEK_PUBLIC_TRACKING_ENABLED = os.environ.get('CDEK_PUBLIC_TRACKING_ENABLED', '0')
