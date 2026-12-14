@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from orders.models import MessengerLink, LinkChallenge, BotMessage, BotEvent, SellerPayment, Order
 from profile_.http import endpoint, body, fail, InvalidInput
-from .service import PROVIDERS, active_links, configured, bot_url, digest, enqueue, inbound, process_telegram_update, button_action
+from .service import PROVIDERS, active_links, configured, provider_enabled, bot_url, digest, enqueue, inbound, process_telegram_update, button_action
 from . import bot_ui
 
 
@@ -22,7 +22,7 @@ from . import bot_ui
 def links(request):
     linked = {x.provider: x.external_id for x in active_links(request.user)}
     return JsonResponse({'results': [{'provider': p, 'configured': configured(p), 'external_id': linked.get(p),
-                                      'url': bot_url(p) if configured(p) else '', 'mode': settings.TELEGRAM_UPDATE_MODE if p == 'telegram' else 'callback'} for p in PROVIDERS]})
+                                      'url': bot_url(p) if configured(p) else '', 'mode': settings.TELEGRAM_UPDATE_MODE if p == 'telegram' else 'callback'} for p in PROVIDERS if provider_enabled(p)]})
 
 
 @endpoint(['POST', 'DELETE'])
@@ -145,7 +145,10 @@ def payment_settings(request):
 
 @endpoint(['GET'], admin=True)
 def conversations(request):
-    rows = MessengerLink.objects.filter(active=True).select_related('user').order_by('-id')[:500]
+    rows = MessengerLink.objects.filter(active=True)
+    if not provider_enabled('telegram'):
+        rows = rows.exclude(provider='telegram')
+    rows = rows.select_related('user').order_by('-id')[:500]
     return JsonResponse({'results': [{'id': x.pk, 'provider': x.provider, 'external_id': x.external_id,
                                       'customer': x.user.login} for x in rows]})
 
@@ -155,6 +158,8 @@ def conversations(request):
 def conversation(request, link_id):
     link = get_object_or_404(MessengerLink.objects.select_for_update(), pk=link_id, active=True)
     if request.method == 'POST':
+        if not provider_enabled(link.provider):
+            return fail('Канал временно отключён.', 409)
         text = body(request).get('text')
         if not isinstance(text,str) or not 1<=len(text.strip())<=3900:
             raise InvalidInput('Введите текст сообщения.')

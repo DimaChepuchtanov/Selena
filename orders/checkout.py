@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import F
 from django.http import JsonResponse
 from django.utils import timezone
-from notifications.service import notify_order, active_links
+from notifications.service import notify_order, order_links
 
 from cart.api import locked_cart, product_id
 from cart.models import Cart
@@ -46,7 +46,7 @@ def quote_data(user, items):
 def preview(request):
     cart = Cart.objects.filter(user=request.user).first()
     items, excluded, _ = snapshot(cart)
-    return JsonResponse({'enabled': settings.ORDER_CHECKOUT_ENABLED, 'messenger_ready': active_links(request.user).exists(), 'items': items,
+    return JsonResponse({'enabled': settings.ORDER_CHECKOUT_ENABLED, 'messenger_ready': order_links(request.user).exists(), 'items': items,
                          'excluded': excluded, 'total': sum(x['price'] * x['quantity'] for x in items),
                          'quote': signing.dumps(quote_data(request.user, items), salt=SALT)})
 
@@ -72,8 +72,8 @@ def create_order(request, serialize):
         if previous.checkout_fingerprint != fingerprint:
             return fail('Этот ключ оформления уже использован.', 409)
         return JsonResponse(serialize(previous, detail=True))
-    if not active_links(request.user).exists():
-        return fail('Подтвердите хотя бы один мессенджер в профиле.', 409)
+    if not order_links(request.user).exists():
+        return fail('Подтвердите хотя бы один доступный мессенджер в профиле.' if settings.TELEGRAM_ENABLED else 'Подключите ВКонтакте в профиле.', 409)
     try:
         quote = signing.loads(data['quote'], salt=SALT, max_age=900)
     except signing.BadSignature:
