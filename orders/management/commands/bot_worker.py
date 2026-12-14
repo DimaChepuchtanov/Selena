@@ -6,7 +6,7 @@ from delivery.shipping import refresh_due
 from orders.models import LinkChallenge
 from django.utils import timezone
 from django.conf import settings
-from notifications.service import dispatch_one, configured, TelegramPoller, telegram_call, safe_error, register_telegram_commands
+from notifications.service import dispatch_one, discard_disabled_messages, configured, TelegramPoller, telegram_call, safe_error, register_telegram_commands
 
 
 class Command(BaseCommand):
@@ -18,6 +18,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         poller = TelegramPoller()
         self.stdout.write('Bot worker started; Telegram mode: ' + settings.TELEGRAM_UPDATE_MODE)
+        discard_disabled_messages()
         if configured('telegram'):
             try:
                 me = telegram_call('getMe')
@@ -40,7 +41,7 @@ class Command(BaseCommand):
             except Exception as exc:
                 self.stderr.write('Telegram diagnostics: ' + safe_error(exc))
         else:
-            self.stdout.write('Telegram not configured.')
+            self.stdout.write('Telegram disabled.' if not settings.TELEGRAM_ENABLED else 'Telegram not configured.')
         while True:
             close_old_connections()
             expire_due()

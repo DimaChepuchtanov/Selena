@@ -32,7 +32,20 @@ def active_links(user):
     return MessengerLink.objects.filter(user=user, active=True)
 
 
+def provider_enabled(provider):
+    return provider in PROVIDERS and (provider != 'telegram' or settings.TELEGRAM_ENABLED)
+
+
+def order_links(user):
+    links=active_links(user)
+    if not settings.TELEGRAM_ENABLED:
+        return links.filter(provider='vk') if configured('vk') else links.none()
+    return links
+
+
 def configured(provider):
+    if not provider_enabled(provider):
+        return False
     if provider == 'telegram':
         username = settings.TELEGRAM_BOT_USERNAME.strip().lstrip('@')
         mode = settings.TELEGRAM_UPDATE_MODE
@@ -61,9 +74,11 @@ def notify_order(order,event):
     text=bot_ui.format_order(order,event=event,invoice=invoice)
     if event=='created':
         for provider,external in [('telegram',settings.TELEGRAM_ADMIN_ID),('vk',settings.VK_ADMIN_ID)]:
-            if external.isascii() and external.isdigit():
+            if provider_enabled(provider) and external.isascii() and external.isdigit():
                 enqueue(provider,external,f'🛎 Новая заявка Selena\n\nЗаказ № {order.number}\nТовары: {bot_ui.money(order.total)}\n\nОткрыть админку: {settings.FRONTEND_ORIGIN}/manage/orders',dedupe=f'admin:{provider}:{order.pk}')
     for link in active_links(order.user):
+        if not provider_enabled(link.provider):
+            continue
         enqueue(link.provider,link.external_id,text,link=link,order=order,buttons=bot_ui.order_buttons(order),
                 dedupe=f'order:{order.pk}:{event}:{order.updated_at.isoformat()}:{link.pk}')
 
@@ -188,6 +203,15 @@ def transport(message):
 
 
 @transaction.atomic
+def discard_disabled_messages():
+    # Do not replay old delivery/payment messages when Telegram is re-enabled.
+    if not provider_enabled('telegram'):
+        queued=BotMessage.objects.filter(provider='telegram',direction='out',state='queued')
+        queued.filter(secret=True).update(state='skipped',text='[код удалён]')
+        queued.filter(secret=False).update(state='skipped')
+
+
+@transaction.atomic
 def dispatch_one():
     message = BotMessage.objects.select_for_update(skip_locked=True).filter(
         state='queued', direction='out', next_attempt__lte=timezone.now()).order_by('id').first()
@@ -195,7 +219,7 @@ def dispatch_one():
         return False
     invoice = message.order_id and ':accepted:' in (message.dedupe or '')
     invoice_current = not invoice or Order.objects.select_for_update().filter(pk=message.order_id, status='accepted', payment_status='awaiting', reserve_until__gt=timezone.now()).exists()
-    if not invoice_current or not message.external_id.isascii() or not message.external_id.isdigit():
+    if not provider_enabled(message.provider) or not invoice_current or not message.external_id.isascii() or not message.external_id.isdigit():
         message.state = 'skipped'
     elif message.link_id and not MessengerLink.objects.select_for_update().filter(pk=message.link_id, active=True).exists():
         message.state = 'skipped'
@@ -233,6 +257,8 @@ class TelegramError(RuntimeError):
 
 
 def telegram_call(method, data=None):
+    if not provider_enabled('telegram'):
+        raise RuntimeError('Telegram disabled')
     if method not in ('getMe', 'getWebhookInfo', 'getUpdates', 'sendMessage', 'setMyCommands', 'answerCallbackQuery'):
         raise ValueError('Unsupported Telegram API method')
     url = 'https://api.telegram.org/bot' + settings.TELEGRAM_BOT_TOKEN.strip() + '/' + method

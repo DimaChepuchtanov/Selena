@@ -25,6 +25,7 @@ FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173").rst
 ORDER_CHECKOUT_ENABLED = True
 
 # Bot credentials are never included in frontend bundles.
+TELEGRAM_ENABLED = os.environ.get('TELEGRAM_ENABLED', '1') == '1'
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 TELEGRAM_BOT_USERNAME = os.environ.get('TELEGRAM_BOT_USERNAME', '')
 TELEGRAM_WEBHOOK_SECRET = os.environ.get('TELEGRAM_WEBHOOK_SECRET', '')

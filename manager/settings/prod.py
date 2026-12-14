@@ -69,6 +69,7 @@ DATABASES["default"]["OPTIONS"] = {"sslmode": sslmode}
 ORDER_CHECKOUT_ENABLED = os.environ.get('ORDER_CHECKOUT_ENABLED', '0') == '1'
 
 # Bot credentials are never included in frontend bundles.
+TELEGRAM_ENABLED = os.environ.get('TELEGRAM_ENABLED', '1') == '1'
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 TELEGRAM_BOT_USERNAME = os.environ.get('TELEGRAM_BOT_USERNAME', '')
 TELEGRAM_WEBHOOK_SECRET = os.environ.get('TELEGRAM_WEBHOOK_SECRET', '')
