@@ -1,3 +1,4 @@
+import { VkLink } from '../components/VkLink';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../context/AuthContext';
@@ -20,7 +21,7 @@ export function AuthPage({ initialTab = 'login' }) {
       await authenticate(tab, fields); // GuestRoute redirects only after the session is confirmed.
     } catch(e) {setError(e.message)} finally{setBusy(false)}
   }
-  return <div className="auth-theme"><div className="auth-ambient"/><div className="auth-page"><header className="auth-topbar"><Link className="auth-brand" to="/"><span>☾</span><span>Selena Znaju<small>АВТОРСКИЕ КАРТЫ ТАРО</small></span></Link><nav><Link to="/catalog">Коллекция</Link><Link to="/#delivery">Доставка</Link></nav><Link className="auth-back" to="/">← На главную</Link></header>
+  return <div className="auth-theme"><div className="auth-ambient"/><div className="auth-page"><header className="auth-topbar"><Link className="auth-brand" to="/"><span>☾</span><span>Selena Znaju<small>АВТОРСКИЕ КАРТЫ ТАРО</small></span></Link><nav><Link to="/catalog">Коллекция</Link><VkLink className="footer-vk" showText/></nav><Link className="auth-back" to="/">← На главную</Link></header>
     <main className="auth-layout"><section className="auth-hero"><div className="auth-kicker">ПРОСТРАНСТВО SELENA ZNAJU</div><h1>У каждой истории<br/>есть своя <em>магия</em></h1><p>Добро пожаловать в мир авторских карт Таро. Здесь начинается ваше знакомство с коллекциями, созданными с вниманием к каждой детали.</p><div className="auth-arcana"><div className="auth-arcana__orbit"/><div className="auth-arcana__card"><img src="/static/img/arcana.svg" onError={e=>{e.currentTarget.src='/images/default-cover.png'}} alt="Декоративная карта"/></div><div className="auth-arcana__caption">Откройте свою историю</div></div></section>
       <section className="auth-box" aria-label="Вход и регистрация"><span className="auth-box__star">✧</span><p className="auth-overline">ВАШЕ ПРОСТРАНСТВО</p><div className="auth-tabs" role="tablist" aria-label="Выберите действие"><button type="button" role="tab" aria-selected={tab==='login'} className={tab==='login'?'active':''} onClick={()=>change('login')}>Вход</button><button type="button" role="tab" aria-selected={tab==='register'} className={tab==='register'?'active':''} onClick={()=>change('register')}>Регистрация</button></div>
         <h2>{tab==='login'?'С возвращением':'Начните свою историю'}</h2><p className="auth-intro">{tab==='login'?'Рады вновь видеть вас в Selena Znaju':'Создайте аккаунт, чтобы оформить свой первый заказ'}</p>
