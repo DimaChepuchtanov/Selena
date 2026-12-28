@@ -1,29 +1,32 @@
 from django.contrib.auth import login, logout
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
-from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_POST
 
-from backend.identity.forms import LoginForm, RegisterForm
-
-
-def accepts_json(request):
-    return "application/json" in request.headers.get("Accept", "")
+from .forms import LoginForm, RegisterForm
 
 
+@never_cache
 @require_GET
 def csrf_view(request):
-    return JsonResponse({"csrfToken": get_token(request)})
+    return JsonResponse({
+        "csrfToken": get_token(request)
+    })
 
 
 @never_cache
 @require_GET
 def current_user_view(request):
     if not request.user.is_authenticated:
-        return JsonResponse({"detail": "Authentication required."}, status=401)
+        return JsonResponse(
+            {"detail": "Authentication required."},
+            status=401
+        )
 
     user = request.user
+
     return JsonResponse({
         "uuid": str(user.pk),
         "login": user.login,
@@ -32,46 +35,66 @@ def current_user_view(request):
     })
 
 
-@require_http_methods(["GET", "POST"])
+@require_POST
 def login_view(request):
-    if request.method == "GET":
-        return redirect("/auth")
-
     form = LoginForm(request.POST, request=request)
-    if form.is_valid():
-        login(request, form.get_user())
-        if not form.cleaned_data["remember"]:
-            request.session.set_expiry(0)
-        if accepts_json(request):
-            return JsonResponse({"ok": True})
-        return redirect("/profile/")
 
-    if accepts_json(request):
-        return JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=400)
-    return redirect("/auth")
+    if not form.is_valid():
+        return JsonResponse({
+            "ok": False,
+            "errors": form.errors.get_json_data()
+        }, status=400)
+
+    login(request, form.get_user())
+
+    if not form.cleaned_data["remember"]:
+        request.session.set_expiry(0)
+
+    return JsonResponse({"ok": True})
 
 
-@require_http_methods(["GET", "POST"])
+@require_POST
 def register_view(request):
-    if request.method == "GET":
-        return redirect("reg/")
-
     form = RegisterForm(request.POST)
-    if form.is_valid():
-        user = form.save()
-        login(request, user)
-        if accepts_json(request):
-            return JsonResponse({"ok": True})
-        return redirect("/profile/")
 
-    if accepts_json(request):
-        return JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=400)
-    return redirect("reg/")
+    if not form.is_valid():
+        return JsonResponse({
+            "ok": False,
+            "errors": form.errors.get_json_data()
+        }, status=400)
+
+    try:
+        with transaction.atomic():
+            user = form.save()
+
+    except IntegrityError:
+        if not form.cleaned_data.get("email"):
+            raise
+
+        from .models import User
+
+        if not User.objects.filter(
+            login__iexact=form.cleaned_data["email"]
+        ).exists():
+            raise
+
+        return JsonResponse({
+            "ok": False,
+            "errors": {
+                "email": [{
+                    "message": "Пользователь уже существует.",
+                    "code": "unique"
+                }]
+            }
+        }, status=400)
+
+    login(request, user)
+
+    return JsonResponse({"ok": True})
 
 
 @require_POST
 def logout_view(request):
     logout(request)
-    if accepts_json(request):
-        return JsonResponse({"ok": True})
-    return redirect("/user/auth/")
+
+    return JsonResponse({"ok": True})

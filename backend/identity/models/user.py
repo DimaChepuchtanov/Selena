@@ -18,10 +18,10 @@ if TYPE_CHECKING:
 
 class UserManager(BaseUserManager['User']):
     def create_user(self, login: str, password: str, **extra_fields) -> User:
+        login = self.normalize_email(login).strip().lower()
+        
         if not login:
             raise ValueError("Email is required")
-
-        login = self.normalize_email(login).strip().lower()
 
         if "role" not in extra_fields:
             extra_fields["role"] = Role.objects.get(
