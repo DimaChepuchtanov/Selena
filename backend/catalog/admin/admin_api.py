@@ -8,7 +8,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from catalog.models import ProductCard, ProductCatalog, ProductImage
+from catalog.models import Product, Catalog, ProductImage
 from orders.models import OrderItem
 from .admin_serializers import (
     CatalogSerializer, ProductWriteSerializer, AdminProductSerializer, UploadImageSerializer,
@@ -42,7 +42,7 @@ class AdminMe(AdminAPIView):
 
 class CatalogCollection(AdminAPIView):
     def get(self, request):
-        qs = ProductCatalog.objects.annotate(product_count=Count('productcard')).order_by('-code')
+        qs = Catalog.objects.annotate(product_count=Count('product')).order_by('-code')
         return Response(CatalogSerializer(qs, many=True).data)
 
     def post(self, request):
@@ -51,17 +51,17 @@ class CatalogCollection(AdminAPIView):
 
 class CatalogItem(AdminAPIView):
     def patch(self, request, catalog_id):
-        get_object_or_404(ProductCatalog, pk=catalog_id)
+        get_object_or_404(Catalog, pk=catalog_id)
         return Response({'detail': 'Каталоги нельзя переименовывать.'}, status=409)
 
     def delete(self, request, catalog_id):
-        get_object_or_404(ProductCatalog, pk=catalog_id)
+        get_object_or_404(Catalog, pk=catalog_id)
         return Response({'detail': 'Каталоги нельзя удалять.'}, status=409)
 
 
 class ProductCollection(AdminAPIView):
     def get(self, request):
-        qs = ProductCard.objects.select_related('catalog').prefetch_related('images').order_by('-created_at')
+        qs = Product.objects.select_related('catalog').prefetch_related('images').order_by('-created_at')
         catalog_id = request.query_params.get('catalog')
         if catalog_id:
             qs = qs.filter(catalog_id=catalog_id)
@@ -76,12 +76,12 @@ class ProductCollection(AdminAPIView):
 
 class ProductItem(AdminAPIView):
     def get(self, request, product_id):
-        product = get_object_or_404(ProductCard.objects.select_related('catalog'), pk=product_id)
+        product = get_object_or_404(Product.objects.select_related('catalog'), pk=product_id)
         return Response(AdminProductSerializer(product).data)
 
     @transaction.atomic
     def patch(self, request, product_id):
-        product = get_object_or_404(ProductCard.objects.select_for_update(), pk=product_id)
+        product = get_object_or_404(Product.objects.select_for_update(), pk=product_id)
         serializer = ProductWriteSerializer(product, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -90,7 +90,7 @@ class ProductItem(AdminAPIView):
 
     @transaction.atomic
     def delete(self, request, product_id):
-        product = get_object_or_404(ProductCard.objects.select_for_update(), pk=product_id)
+        product = get_object_or_404(Product.objects.select_for_update(), pk=product_id)
         if OrderItem.objects.filter(product=product, order__stock_reserved=True).exists():
             return Response({'detail': 'Товар зарезервирован в заказе. Снимите его с публикации вместо удаления.'}, status=409)
         image_files = [p.img for p in product.images.all() if p.img]
@@ -102,11 +102,11 @@ class ProductItem(AdminAPIView):
 
 class ProductImages(AdminAPIView):
     def post(self, request, product_id):
-        product = get_object_or_404(ProductCard, pk=product_id)
+        product = get_object_or_404(Product, pk=product_id)
         serializer = UploadImageSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
-            ProductCard.objects.select_for_update().get(pk=product.pk)
+            Product.objects.select_for_update().get(pk=product.pk)
             has_primary = ProductImage.objects.filter(product=product, is_primary=True).exists()
             image = ProductImage.objects.create(
                 product=product,
@@ -119,7 +119,7 @@ class ProductImages(AdminAPIView):
 class ProductImageItem(AdminAPIView):
     def patch(self, request, product_id, image_id):
         with transaction.atomic():
-            get_object_or_404(ProductCard.objects.select_for_update(), pk=product_id)
+            get_object_or_404(Product.objects.select_for_update(), pk=product_id)
             image = get_object_or_404(ProductImage, pk=image_id, product_id=product_id)
             if request.data.get('is_primary') is not True:
                 return Response({'is_primary': ['Передайте true для выбора обложки.']}, status=400)
@@ -130,7 +130,7 @@ class ProductImageItem(AdminAPIView):
 
     def delete(self, request, product_id, image_id):
         with transaction.atomic():
-            get_object_or_404(ProductCard.objects.select_for_update(), pk=product_id)
+            get_object_or_404(Product.objects.select_for_update(), pk=product_id)
             image = get_object_or_404(ProductImage, pk=image_id, product_id=product_id)
             was_primary = image.is_primary
             file = image.img
