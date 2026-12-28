@@ -9,9 +9,9 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from identity.models.role import Role
+from backend.identity.models.role import Role
 from catalog.models import Catalog, Product, Image
-from orders.models import OrderItem
+from backend.orders.models import OrderItem
 from .admin_serializers import (
     CatalogSerializer, ProductWriteSerializer, AdminProductSerializer, UploadImageSerializer,
 )

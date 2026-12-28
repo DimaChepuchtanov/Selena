@@ -7,7 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from catalog.models import ProductCard
-from profile_.http import body, endpoint, fail, InvalidInput
+from backend.profile_.http import body, endpoint, fail, InvalidInput
 from .models import Cart, CartItem, MergeReceipt, CartMutation
 
 
