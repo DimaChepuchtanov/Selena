@@ -3,9 +3,9 @@ from django.core.cache import cache
 from django.http import JsonResponse,HttpResponse
 from django.shortcuts import get_object_or_404
 from django.db import transaction
-from backend.profile_.http import endpoint, body, fail, InvalidInput
-from backend.cart.models import Cart
-from backend.orders.models import Order
+from profile_.http import endpoint, body, fail, InvalidInput
+from cart.models import Cart
+from orders.models import Order
 from . import carriers
 from .api import clean
 from . import shipping
@@ -15,8 +15,10 @@ def limited(request, key, count=20):
     key=f'delivery:{key}:{request.user.pk}'
     if cache.add(key,1,60):
         return False
-    try: return cache.incr(key)>count
-    except ValueError: return False
+    try:
+        return cache.incr(key)>count
+    except ValueError:
+        return False
 
 
 @endpoint(['GET'])
@@ -39,8 +41,10 @@ def point_search(request):
         raise InvalidInput('Некорректный код города.')
     if limited(request,'points'):
         return fail('Слишком много запросов.',429)
-    try: return JsonResponse({'results':carriers.points(city)})
-    except carriers.CarrierError as exc: return fail(str(exc),503)
+    try:
+        return JsonResponse({'results':carriers.points(city)})
+    except carriers.CarrierError as exc:
+        return fail(str(exc),503)
 
 
 @endpoint(['POST'])
@@ -52,7 +56,7 @@ def checkout_estimate(request):
     address=clean(provider,address)
     if limited(request,'estimate',10):
         return fail('Слишком много расчётов.',429)
-    from backend.orders.checkout import snapshot
+    from orders.checkout import snapshot
     items,_,_=snapshot(Cart.objects.filter(user=request.user).first())
     try:
         p=carriers.package(items)
@@ -99,7 +103,7 @@ def admin_shipment(request,order_uuid):
             raise InvalidInput('Неизвестное действие доставки.')
     except carriers.CarrierError as exc:
         return fail(str(exc),409)
-    from backend.orders.api import serialize
+    from orders.api import serialize
     return JsonResponse(serialize(order,detail=True,admin=True))
 
 
@@ -138,5 +142,5 @@ def customer_tracking(request,order_uuid):
         order=shipping.refresh_order(order.pk)
     except carriers.CarrierError as exc:
         return fail(str(exc),409)
-    from backend.orders.api import serialize
+    from orders.api import serialize
     return JsonResponse(serialize(order,detail=True))

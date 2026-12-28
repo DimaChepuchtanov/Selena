@@ -1,25 +1,22 @@
 """Security regression tests, run in both dev and production test environments."""
 import json
 from catalog.models import Catalog
-from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 
-from backend.identity.models import Role
+from identity.models import User
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
 class DeploymentSecurityTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.customer_role, _ = Role.objects.get_or_create(role=Role.RoleChoices.USER)
-        cls.admin_role, _ = Role.objects.get_or_create(role=Role.RoleChoices.ADMIN)
-        cls.customer = get_user_model().objects.create_user(
+        cls.customer = User.objects.create_user(
             login="security_customer@example.com", password="Strong-Sample-Password-2026!",
-            role=cls.customer_role,
+            role=User.Role.USER,
         )
-        cls.administrator = get_user_model().objects.create_user(
+        cls.administrator = User.objects.create_user(
             login="security_admin@example.com", password="Strong-Sample-Password-2026!",
-            role=cls.admin_role,
+            role=User.Role.ADMIN,
         )
 
     def test_anonymous_cannot_read_admin_api(self):
@@ -70,13 +67,13 @@ class DeploymentSecurityTests(TestCase):
                 "password": "Strong-Sample-Password-2026!",
                 "password_confirm": "Strong-Sample-Password-2026!",
                 "agreement": "on",
-                "role": "Администратор",
+                "role": User.Role.ADMIN,
             },
             HTTP_ACCEPT="application/json",
         )
         self.assertEqual(response.status_code, 200)
-        account = get_user_model().objects.get(login="security_new@example.com")
-        self.assertEqual(account.role.role, Role.RoleChoices.USER)
+        account = User.objects.get(login="security_new@example.com")
+        self.assertEqual(account.role, User.Role.USER)
 
     def test_unauthenticated_current_user_is_not_exposed(self):
         result = self.client.get("/api/me/")

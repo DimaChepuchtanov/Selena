@@ -2,6 +2,7 @@ from django.db import migrations
 
 
 def insert_roles(apps, schema_editor):
+    """Добавляет недостающие роли в исходный справочник."""
     Role = apps.get_model("identity", "Role")
     alias = schema_editor.connection.alias
     for name in ("Пользователь", "Администратор"):

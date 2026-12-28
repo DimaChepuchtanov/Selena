@@ -1,22 +1,22 @@
 from uuid import uuid4
 
-from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
 from catalog.models import ProductCard, ProductCatalog
-from backend.cart.models import CartItem
-from backend.delivery.models import DeliveryAddress
-from backend.identity.models import Role
-from backend.orders.models import Order, OrderItem, OrderStatusHistory
+from cart.models import CartItem
+from delivery.models import DeliveryAddress
+from identity.models import User
+from orders.models import Order, OrderItem, OrderStatusHistory
 
 
 class ProfileIntegrationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.user = get_user_model().objects.create_user(login='profile-one@example.com', password='test-only-pass')
-        cls.other = get_user_model().objects.create_user(login='profile-two@example.com', password='test-only-pass')
-        cls.admin = get_user_model().objects.create_user(login='profile-admin@example.com', password='test-only-pass',
-                                                        role=Role.objects.get(role=Role.RoleChoices.ADMIN))
+        cls.user = User.objects.create_user(login='profile-one@example.com', password='test-only-pass')
+        cls.other = User.objects.create_user(login='profile-two@example.com', password='test-only-pass')
+        cls.admin = User.objects.create_user(
+            login='profile-admin@example.com', password='test-only-pass', role=User.Role.ADMIN
+        )
         cls.catalog = ProductCatalog.objects.get(code='cards')
         cls.product = ProductCard.objects.create(name='Test deck', describe='Description', price=1000, stock=5,
                                                  catalog=cls.catalog, is_published=True)

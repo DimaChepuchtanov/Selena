@@ -1,4 +1,5 @@
 """Browser regression tests against the disposable CI Docker stack (not production)."""
+
 import os
 import re
 import uuid
@@ -10,26 +11,35 @@ BASE = os.environ.get("SELENA_E2E_URL", "http://localhost:5173")
 EMAIL = f"auth-{uuid.uuid4().hex[:10]}@example.com"
 PASSWORD = "BrowserAuth-2026!pass"
 
+
 def auth_redirect(page, target="/profile"):
+    """Проверяет возврат гостя к форме входа с исходным адресом."""
     expect(page).to_have_url(re.compile(r"/auth\?"))
     assert parse_qs(urlparse(page.url).query)["next"] == [target]
     expect(page.get_by_role("heading", name="С возвращением")).to_be_visible()
     expect(page.get_by_role("heading", name="Личный кабинет")).to_have_count(0)
 
+
 def login(page, email, password):
+    """Отправляет форму входа и проверяет лимит длины логина."""
+    expect(page.get_by_label("Электронная почта")).to_have_attribute("maxlength", "250")
     page.get_by_label("Электронная почта").fill(email)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_role("button", name="Войти →").click()
 
+
 def register(page, email, password, confirmation):
+    """Заполняет форму регистрации и подтверждает согласие."""
+    expect(page.get_by_label("Электронная почта")).to_have_attribute("maxlength", "250")
     page.get_by_label("Электронная почта").fill(email)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_label("Повторите пароль").fill(confirmation)
     page.get_by_role("checkbox").check()
     page.get_by_role("button", name="Создать аккаунт →").click()
 
+
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch()
+    browser = playwright.chromium.launch(channel=os.getenv("SELENA_BROWSER_CHANNEL"))
     context = browser.new_context()
     page = context.new_page()
     page.set_default_timeout(15000)
@@ -48,7 +58,9 @@ with sync_playwright() as playwright:
     expect(page).to_have_url(BASE + "/profile")
     expect(page.get_by_role("heading", name="Личный кабинет")).to_be_visible()
     expect(page.get_by_role("heading", name=EMAIL)).to_be_visible()
-    assert page.request.get(BASE + "/api/me/").json()["email"] == EMAIL
+    me = page.request.get(BASE + "/api/me/").json()
+    assert me["email"] == EMAIL
+    assert me["role_code"] == "user"
     page.reload()
     expect(page.get_by_role("heading", name=EMAIL)).to_be_visible()
     page.goto(BASE + "/auth")
@@ -79,9 +91,13 @@ with sync_playwright() as playwright:
     context.clear_cookies()
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     auth_redirect(page)
-    page.route("**/api/me/", lambda route: route.fulfill(status=503, body="unavailable"))
+    page.route(
+        "**/api/me/", lambda route: route.fulfill(status=503, body="unavailable")
+    )
     page.goto(BASE + "/profile")
-    expect(page.get_by_role("heading", name="Не удалось проверить авторизацию")).to_be_visible()
+    expect(
+        page.get_by_role("heading", name="Не удалось проверить авторизацию")
+    ).to_be_visible()
     page.unroute("**/api/me/")
     page.get_by_role("button", name="Повторить").click()
     auth_redirect(page)
@@ -94,10 +110,15 @@ with sync_playwright() as playwright:
     auth_redirect(page)
     page.goto(BASE + "/manage/catalogs")
     auth_redirect(page, "/manage/catalogs")
-    login(page, os.environ.get("SELENA_TEST_ADMIN_EMAIL", "root@mail.ru"),
-          os.environ.get("SELENA_TEST_ADMIN_PASSWORD", "SelenaAdmin-2026!"))
+    login(
+        page,
+        os.environ.get("SELENA_TEST_ADMIN_EMAIL", "root@mail.ru"),
+        os.environ.get("SELENA_TEST_ADMIN_PASSWORD", "SelenaAdmin-2026!"),
+    )
     expect(page).to_have_url(BASE + "/manage/catalogs")
     expect(page.get_by_role("heading", name="Каталоги", exact=True)).to_be_visible()
-    assert page.request.get(BASE + "/api/manage/me/").status == 200
+    admin = page.request.get(BASE + "/api/manage/me/")
+    assert admin.status == 200
+    assert admin.json()["role_code"] == "admin"
     print("PASS safe redirect and admin deep link")
     browser.close()

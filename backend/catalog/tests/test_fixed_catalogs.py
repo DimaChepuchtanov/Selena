@@ -1,12 +1,11 @@
-from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.db.models.deletion import ProtectedError
 from uuid import uuid4
 
 from catalog.models import Catalog, Product
-from backend.identity.models import Role
-from backend.cart.models import CartItem
+from identity.models import User
+from cart.models import CartItem
 
 
 class FixedCatalogTests(TestCase):
@@ -14,10 +13,10 @@ class FixedCatalogTests(TestCase):
     def setUpTestData(cls):
         cls.cards = Catalog.objects.get(code='cards')
         cls.acc = Catalog.objects.get(code='accessories')
-        cls.admin = get_user_model().objects.create_user(
+        cls.admin = User.objects.create_user(
             login='fixed-catalog-admin@example.com', password='SyntheticTestOnly2026!',
-            role=Role.objects.get(role=Role.RoleChoices.ADMIN))
-        cls.buyer = get_user_model().objects.create_user(
+            role=User.Role.ADMIN)
+        cls.buyer = User.objects.create_user(
             login='fixed-catalog-buyer@example.com', password='SyntheticTestOnly2026!')
         cls.product = Product.objects.create(
             name='Card for moving', catalog=cls.cards, describe='Test',

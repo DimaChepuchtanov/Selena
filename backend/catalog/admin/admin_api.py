@@ -3,15 +3,13 @@ from __future__ import annotations
 from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
-from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from backend.identity.models.role import Role
-from catalog.models import Catalog, Product, Image
-from backend.orders.models import OrderItem
+from catalog.models import ProductCard, ProductCatalog, ProductImage
+from orders.models import OrderItem
 from .admin_serializers import (
     CatalogSerializer, ProductWriteSerializer, AdminProductSerializer, UploadImageSerializer,
 )
@@ -21,11 +19,9 @@ class IsSelenaAdmin(BasePermission):
     message = 'Доступ разрешён только пользователям с ролью администратора.'
 
     def has_permission(self, request, view):
+        """Разрешает управление каталогом только авторизованным администраторам."""
         user = request.user
-        return bool(
-            user and user.is_authenticated and
-            getattr(getattr(user, 'role', None), 'role', None) == Role.RoleChoices.ADMIN
-        )
+        return bool(user and user.is_authenticated and user.is_admin)
 
 
 class AdminAPIView(APIView):
@@ -35,7 +31,13 @@ class AdminAPIView(APIView):
 
 class AdminMe(AdminAPIView):
     def get(self, request):
-        return Response({'login': request.user.login, 'role': request.user.role.role})
+        """Возвращает логин, код и название роли текущего администратора."""
+        user = request.user
+        return Response({
+            'login': user.login,
+            'role': user.get_role_display(),
+            'role_code': user.role,
+        })
 
 
 class CatalogCollection(AdminAPIView):

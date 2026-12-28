@@ -46,6 +46,13 @@ class CartItem(Model):
         ]
 
 
+class MergeReceipt(Model):
+    uuid = UUIDField(primary_key=True, default=uuid4, editable=False)
+    cart = ForeignKey(Cart, on_delete=CASCADE)
+    token = UUIDField(unique=True)
+    created_at = DateTimeField(auto_now_add=True)
+
+
 class CartMutation(Model):
     cart = ForeignKey('cart.Cart', on_delete=CASCADE)
     token = UUIDField()

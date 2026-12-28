@@ -1,13 +1,13 @@
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from backend.notifications.service import notify_order
-from backend.delivery.shipping import shipment_public, shipment_locked
+from notifications.service import notify_order
+from delivery.shipping import shipment_public, shipment_locked
 from .models import SellerPayment
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 
-from backend.profile_.http import endpoint, body, fail, InvalidInput
+from profile_.http import endpoint, body, fail, InvalidInput
 from .models import Order, OrderStatusHistory
 from .checkout import create_order, preview, release_stock
 

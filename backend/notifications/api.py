@@ -12,8 +12,8 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from backend.orders.models import MessengerLink, LinkChallenge, BotMessage, BotEvent, SellerPayment, Order
-from backend.profile_.http import endpoint, body, fail, InvalidInput
+from orders.models import MessengerLink, LinkChallenge, BotMessage, BotEvent, SellerPayment, Order
+from profile_.http import endpoint, body, fail, InvalidInput
 from .service import PROVIDERS, active_links, configured, bot_url, digest, enqueue, inbound, process_telegram_update, button_action
 from . import bot_ui
 
@@ -116,8 +116,10 @@ def webhook(request, provider):
     text = message.get('text')
     payload=message.get('payload')
     if isinstance(payload,str) and len(payload)<=1024:
-        try: payload=json.loads(payload)
-        except ValueError: payload=None
+        try:
+            payload=json.loads(payload)
+        except ValueError:
+            payload=None
     action=payload.get('selena') if isinstance(payload,dict) else None
     if isinstance(action,str) and 0<len(action)<=64 and len(event_id)<=100:
         _,created=BotEvent.objects.get_or_create(provider=provider,event_id=event_id)

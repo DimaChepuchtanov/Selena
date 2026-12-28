@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
-from backend.orders.models import MessengerLink, LinkChallenge, BotMessage, Order, BotEvent
+from orders.models import MessengerLink, LinkChallenge, BotMessage, Order, BotEvent
 from . import bot_ui
 
 logger = logging.getLogger(__name__)

@@ -8,9 +8,9 @@ from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from catalog.models import Product
+from catalog.models import ProductCard
 from profile_.http import body, endpoint, fail, InvalidInput
-from cart.models import Cart, CartItem, CartMutation
+from cart.models import Cart, CartItem, CartMutation, MergeReceipt
 
 
 def product_snapshot(pk, product, n, selected=True):

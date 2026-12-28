@@ -5,20 +5,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('identity', '0004_create_user_data'),
+        ("identity", "0004_create_user_data"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='user',
-            name='role',
+            model_name="user",
+            name="role",
             # The FK points to a UUID; a text default ("Пользователь") is invalid.
             # The role is assigned in UserManager.create_user instead.
             field=models.ForeignKey(
                 on_delete=django.db.models.deletion.PROTECT,
-                to='identity.role',
+                to="identity.role",
             ),
         ),
     ]

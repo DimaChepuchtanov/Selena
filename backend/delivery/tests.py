@@ -1,12 +1,11 @@
 from datetime import timedelta
 from unittest.mock import patch
-from django.contrib.auth import get_user_model
 from django.test import TestCase, Client, override_settings
 from django.utils import timezone
 from catalog.models import ProductCard,ProductCatalog
-from backend.identity.models import Role
-from backend.orders.models import Order,OrderItem,MessengerLink,BotMessage,OrderStatusHistory
-from backend.orders.tests import add,payload,submit,DELIVERY
+from identity.models import User
+from orders.models import Order,OrderItem,MessengerLink,BotMessage,OrderStatusHistory
+from orders.tests import add,payload,submit,DELIVERY
 from . import shipping
 from . import carriers
 
@@ -20,9 +19,9 @@ EVENT={'code':'DELIVERED','label':'Вручено','date':'2026-12-03T12:00:00Z'
 class DeliveryTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.user=get_user_model().objects.create_user(login='ship-buyer@example.com',password='test-password')
-        cls.other=get_user_model().objects.create_user(login='ship-other@example.com',password='test-password')
-        cls.admin=get_user_model().objects.create_user(login='ship-admin@example.com',password='test-password',role=Role.objects.get(role=Role.RoleChoices.ADMIN))
+        cls.user=User.objects.create_user(login='ship-buyer@example.com',password='test-password')
+        cls.other=User.objects.create_user(login='ship-other@example.com',password='test-password')
+        cls.admin=User.objects.create_user(login='ship-admin@example.com',password='test-password',role=User.Role.ADMIN)
         cls.product=ProductCard.objects.create(name='Shipping deck',describe='',price=1000,stock=10,catalog=ProductCatalog.objects.get(code='cards'),is_published=True,**ITEM)
         MessengerLink.objects.create(user=cls.user,provider='telegram',external_id='789')
         cls.order=Order.objects.create(number='SHIP-1',user=cls.user,status='accepted',payment_status='paid',shipping_cost=350,total=2000,
@@ -252,7 +251,7 @@ class DeliveryTests(TestCase):
             self.assertEqual(event['source'],'cdek_public')
             self.assertEqual(number,'1234567890')
             self.assertEqual(mock.call_args.args[0],'https://www.cdek.ru/api-site/track/info/?track=1234567890&locale=ru&token=&phone=')
-        from backend.delivery.providers.cdek import parse
+        from delivery.providers.cdek import parse
         for invalid in ({'error':'authorization required'}, {'code':200,'data':{'track':'99999','statuses':payload['data']['statuses']}}, {'code':200,'data':{'unknown':True}}):
             with self.assertRaises(carriers.CarrierError):
                 parse(invalid,'1234567890')
@@ -269,8 +268,8 @@ class DeliveryTests(TestCase):
 
     @override_settings(POST_TRACKING_LOGIN='tracking-login',POST_TRACKING_PASSWORD='tracking-password')
     def test_postal_shared_rolling_quota(self):
-        from backend.delivery.models import TrackingQuota
-        from backend.delivery.providers.russian_post import reserve_request
+        from delivery.models import TrackingQuota
+        from delivery.providers.russian_post import reserve_request
         TrackingQuota.objects.create(provider='russian_post',attempts=[timezone.now().isoformat()]*90)
         with patch('delivery.carriers.request') as mock:
             with self.assertRaises(carriers.CarrierError):
@@ -288,7 +287,7 @@ class DeliveryTests(TestCase):
             mock.assert_not_called()
 
     def test_public_cdek_response_code_and_current_status(self):
-        from backend.delivery.providers.cdek import parse
+        from delivery.providers.cdek import parse
         number='1234567890'
         not_found={'success':False,'code':404,'error':[{'message':'Заказ не найден','code':'cant_determine_order'}],'data':None}
         with self.assertRaisesMessage(carriers.CarrierError,'заказ не найден (404)'):

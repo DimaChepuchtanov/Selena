@@ -7,9 +7,9 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from backend.delivery import carriers
-from backend.delivery.carriers import CarrierError
-from backend.delivery.models import TrackingQuota
+from delivery import carriers
+from delivery.carriers import CarrierError
+from delivery.models import TrackingQuota
 
 
 @transaction.atomic
@@ -40,7 +40,8 @@ def lookup(number):
     try:
         root=ET.fromstring(raw)  # nosec B314
         records=root.findall('.//{*}historyRecord')
-        if not records: raise CarrierError('События отслеживания пока отсутствуют.')
+        if not records:
+            raise CarrierError('События отслеживания пока отсутствуют.')
         # Reject an explicit barcode mismatch and never expose recipient/sender fields.
         if any(r.findtext('.//{*}Barcode','') not in ('',number) for r in records):
             raise CarrierError('Ответ относится к другому отправлению.')

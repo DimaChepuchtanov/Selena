@@ -14,7 +14,7 @@ test('preserves original route including query and fragment through login', () =
   assert.equal(url.searchParams.get('next'),'/manage/products/new?a=1#x');
 });
 test('only verified session data produces authenticated state', () => {
-  const user={uuid:'123',email:'test@example.com',role:'Пользователь'};
+  const user={uuid:'123',email:'test@example.com',role:'Пользователь',role_code:'user'};
   assert.deepEqual(sessionState(user),{status:'authenticated',user,error:''});
   for (const bad of [null,{}, {uuid:'123'}, {uuid:'',email:'a'}]) assert.throws(()=>sessionState(bad));
 });
@@ -22,7 +22,9 @@ test('unauthorized session differs from unavailable backend', () => {
   for (const status of [401,403]) assert.equal(sessionFailure({status}).status,'guest');
   for (const error of [{status:404},{status:500},new TypeError('Network failed')]) assert.equal(sessionFailure(error).status,'error');
 });
-test('only administrator role grants management access', () => {
-  assert.equal(isAdmin({role:'Администратор'}),true);
-  for(const user of [null,{}, {role:'Пользователь'}, {role:'admin'}]) assert.equal(isAdmin(user),false);
+test('only the administrator code grants access regardless of the role label', () => {
+  assert.equal(isAdmin({role_code:'admin',role:'Administrator'}),true);
+  for (const user of [null, {}, {role:'Администратор'}, {role:'admin'}, {role_code:'user',role:'Администратор'}]) {
+    assert.equal(isAdmin(user),false);
+  }
 });

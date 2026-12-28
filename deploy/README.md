@@ -33,7 +33,7 @@ Before production:
 
 For VPS only:
 - install Gunicorn from requirements.prod.txt and start
-  gunicorn manager.wsgi:application --bind 127.0.0.1:8000
+  gunicorn --pythonpath backend manager.wsgi:application --bind 127.0.0.1:8000
   using a controlled process manager such as systemd.
 - edit deploy/nginx/selena.conf.example with the real domain and paths;
   run nginx -t BEFORE reload. The sample is HTTP bootstrap ONLY.

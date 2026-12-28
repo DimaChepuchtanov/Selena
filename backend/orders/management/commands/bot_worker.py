@@ -1,12 +1,12 @@
 import time
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
-from backend.orders.api import expire_due
-from backend.delivery.shipping import refresh_due
-from backend.orders.models import LinkChallenge
+from orders.api import expire_due
+from delivery.shipping import refresh_due
+from orders.models import LinkChallenge
 from django.utils import timezone
 from django.conf import settings
-from backend.notifications.service import dispatch_one, configured, TelegramPoller, telegram_call, safe_error, register_telegram_commands
+from notifications.service import dispatch_one, configured, TelegramPoller, telegram_call, safe_error, register_telegram_commands
 
 
 class Command(BaseCommand):

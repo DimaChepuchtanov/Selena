@@ -4,7 +4,6 @@ from io import BytesIO
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from django.contrib.auth import get_user_model
 from django.db import connection
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -12,7 +11,7 @@ from django.test.utils import CaptureQueriesContext
 
 from PIL import Image
 
-from backend.identity.models import Role
+from identity.models import User
 from catalog.models import Product, Catalog, ProductImage
 
 
@@ -78,11 +77,10 @@ class CatalogApiTests(TestCase):
         self.assertEqual(len(response.json()), 5)
 
     def test_administrator_cannot_create_or_rename_fixed_catalog(self):
-        role, _ = Role.objects.get_or_create(role=Role.RoleChoices.ADMIN)
-        user = get_user_model().objects.create_user(
+        user = User.objects.create_user(
             login="shopadmin@example.com",
             password="SafePassword-2026!",
-            role=role,
+            role=User.Role.ADMIN,
         )
         self.client.force_login(user)
         created = self.client.post(
@@ -103,9 +101,8 @@ class CatalogApiTests(TestCase):
         self.assertEqual(Catalog.objects.count(), 2)
 
     def test_cannot_delete_catalog_with_products(self):
-        role, _ = Role.objects.get_or_create(role=Role.RoleChoices.ADMIN)
-        user = get_user_model().objects.create_user(
-            login="anotheradmin@example.com", password="SafePassword-2026!", role=role
+        user = User.objects.create_user(
+            login="anotheradmin@example.com", password="SafePassword-2026!", role=User.Role.ADMIN
         )
         self.client.force_login(user)
         self.assertEqual(
@@ -113,9 +110,8 @@ class CatalogApiTests(TestCase):
         )
 
     def test_admin_creates_draft_then_publishes_product(self):
-        role, _ = Role.objects.get_or_create(role=Role.RoleChoices.ADMIN)
-        user = get_user_model().objects.create_user(
-            login="publisher@example.com", password="SafePassword-2026!", role=role
+        user = User.objects.create_user(
+            login="publisher@example.com", password="SafePassword-2026!", role=User.Role.ADMIN
         )
         self.client.force_login(user)
         response = self.client.post(
@@ -139,9 +135,8 @@ class CatalogApiTests(TestCase):
         self.assertEqual(self.client.get(f"/api/catalog/products/{product_id}/").status_code, 200)
 
     def test_admin_uploads_changes_cover_and_deletes_photo(self):
-        role, _ = Role.objects.get_or_create(role=Role.RoleChoices.ADMIN)
-        user = get_user_model().objects.create_user(
-            login="photoadmin@example.com", password="SafePassword-2026!", role=role
+        user = User.objects.create_user(
+            login="photoadmin@example.com", password="SafePassword-2026!", role=User.Role.ADMIN
         )
         self.client.force_login(user)
         with TemporaryDirectory() as directory:
@@ -209,10 +204,9 @@ class CatalogExtendedTests(TestCase):
         )
 
     def login_admin(self):
-        role = Role.objects.get(role=Role.RoleChoices.ADMIN)
-        user = get_user_model().objects.create_user(
+        user = User.objects.create_user(
             login="catalog-regression-admin@example.com",
-            password="LongTestPassword-2026!", role=role,
+            password="LongTestPassword-2026!", role=User.Role.ADMIN,
         )
         self.client.force_login(user)
 
@@ -261,7 +255,7 @@ class CatalogExtendedTests(TestCase):
         )
 
     def test_regular_user_cannot_mutate_catalog(self):
-        self.client.force_login(get_user_model().objects.create_user(
+        self.client.force_login(User.objects.create_user(
             login="catalog-buyer@example.com", password="LongTestPassword-2026!",
         ))
         response = self.client.post(

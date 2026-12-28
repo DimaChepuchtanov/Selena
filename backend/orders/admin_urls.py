@@ -1,7 +1,7 @@
 from django.urls import path
 from . import api
-from backend.delivery import shipping_api
-from backend.notifications import api as messenger
+from delivery import shipping_api
+from notifications import api as messenger
 
 urlpatterns = [
     path('payment-settings/', messenger.payment_settings),

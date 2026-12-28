@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from backend.orders.models import Order, OrderStatusHistory
+from orders.models import Order, OrderStatusHistory
 from . import carriers
 
 logger=logging.getLogger(__name__)
@@ -76,7 +76,7 @@ def create_shipment(order_id,p):
         locked.tracking_due=timezone.now()
         locked.save(update_fields=['shipment','tracking_number','tracking_due','updated_at'])
         if number:
-            from backend.notifications.service import notify_order
+            from notifications.service import notify_order
             notify_order(locked,'tracking')
         return locked
 
@@ -106,8 +106,10 @@ def reconcile(order_id,action,external='',number=''):
             raise carriers.CarrierError('Введите ID отправления или трек-номер.')
         if order.delivery_snapshot.get('service')=='cdek' and external:
             from uuid import UUID
-            try: external=str(UUID(external))
-            except ValueError: raise carriers.CarrierError('ID СДЭК должен быть UUID.') from None
+            try:
+                external=str(UUID(external))
+            except ValueError:
+                raise carriers.CarrierError('ID СДЭК должен быть UUID.') from None
         if order.delivery_snapshot.get('service')=='russian_post' and external and not external.isdigit():
             raise carriers.CarrierError('ID Почты России должен быть числовым.')
         order.shipment={**order.shipment,'state':'registered' if external else 'manual','external_id':external,'error':''}
@@ -123,7 +125,7 @@ def reconcile(order_id,action,external='',number=''):
         raise carriers.CarrierError('Неизвестное действие.')
     order.save(update_fields=['shipment','tracking_number','tracking_due','updated_at'])
     if action=='attach' and number:
-        from backend.notifications.service import notify_order
+        from notifications.service import notify_order
         notify_order(order,'tracking')
     return order
 
@@ -202,7 +204,7 @@ def refresh_order(order_id):
             fields+=['updated_at']
         locked.save(update_fields=fields)
         if changed:
-            from backend.notifications.service import notify_order
+            from notifications.service import notify_order
             notify_order(locked,'delivery')
         return locked
 

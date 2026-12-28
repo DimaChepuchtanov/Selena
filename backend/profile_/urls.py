@@ -1,9 +1,9 @@
 from django.urls import path
-from backend.cart import api as cart
-from backend.delivery import api as delivery
-from backend.delivery import shipping_api
-from backend.orders import api as orders
-from backend.notifications import api as messenger
+from cart import api as cart
+from delivery import api as delivery
+from delivery import shipping_api
+from orders import api as orders
+from notifications import api as messenger
 
 urlpatterns = [
     path('messengers/', messenger.links),

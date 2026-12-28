@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from catalog.models import ProductCatalog, ProductCard
-from backend.orders.models import Order, OrderItem, MessengerLink
+from orders.models import Order, OrderItem, MessengerLink
 
 class Command(BaseCommand):
     help = 'Create synthetic profile browser-test data (CI development stack only).'

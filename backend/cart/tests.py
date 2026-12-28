@@ -3,7 +3,7 @@ from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
-from backend.cart.models import CartItem, CartMutation
+from cart.models import CartItem, CartMutation
 from catalog.models import ProductCard, ProductCatalog
 
 

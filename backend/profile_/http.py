@@ -5,8 +5,6 @@ from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from backend.identity.models.role import Role
-
 
 class InvalidInput(ValueError):
     pass
@@ -29,17 +27,20 @@ def body(request):
 
 
 def endpoint(methods, admin=False):
+    """Ограничивает методы запроса и доступ к данным аккаунта."""
     def decorate(view):
+        """Добавляет проверку сессии и отключает кеширование ответа."""
         @never_cache
         @require_http_methods(methods)
         @wraps(view)
         def wrapped(request, *args, **kwargs):
+            """Сверяет аккаунт и права пользователя до вызова обработчика."""
             if not request.user.is_authenticated:
                 return fail('Необходимо войти.', 401)
             account = request.headers.get('X-Selena-Account')
             if account is not None and account != str(request.user.pk):
                 return fail('Сессия изменилась. Повторите действие.', 401)
-            if admin and request.user.role.role != Role.RoleChoices.ADMIN:
+            if admin and not request.user.is_admin:
                 return fail('Доступ запрещён.', 403)
             try:
                 return view(request, *args, **kwargs)

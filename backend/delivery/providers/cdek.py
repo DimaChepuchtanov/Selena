@@ -6,8 +6,8 @@ closed, and the real response must be confirmed with a seller-owned shipment.
 import re
 from datetime import datetime, timezone
 from urllib.parse import urlencode
-from backend.delivery import carriers
-from backend.delivery.carriers import CarrierError
+from delivery import carriers
+from delivery.carriers import CarrierError
 
 URL='https://www.cdek.ru/api-site/track/info/'
 

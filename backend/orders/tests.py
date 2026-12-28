@@ -2,19 +2,18 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import uuid4
 
-from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connections
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 
-from backend.cart.models import CartItem
+from cart.models import CartItem
 from catalog.models import ProductCard, ProductCatalog
-from backend.identity.models import Role
-from backend.orders.models import Order, OrderStatusHistory, MessengerLink, SellerPayment, BotMessage, LinkChallenge
+from identity.models import User
+from orders.models import Order, OrderStatusHistory, MessengerLink, SellerPayment, BotMessage, LinkChallenge
 from django.utils import timezone
 from datetime import timedelta
 from unittest.mock import patch
-from backend.orders.api import expire_due
-from backend.notifications.service import dispatch_one
+from orders.api import expire_due
+from notifications.service import dispatch_one
 
 
 ORDERS = '/api/profile/orders/'
@@ -45,11 +44,11 @@ def cancel(client, order):
 class CheckoutTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        users = get_user_model().objects
+        users = User.objects
         cls.user = users.create_user(login='checkout@example.com', password='test-only-pass')
         cls.other = users.create_user(login='checkout-other@example.com', password='test-only-pass')
         cls.admin = users.create_user(login='checkout-admin@example.com', password='test-only-pass',
-                                      role=Role.objects.get(role=Role.RoleChoices.ADMIN))
+                                      role=User.Role.ADMIN)
         MessengerLink.objects.create(user=cls.user, provider='telegram', external_id='101')
         MessengerLink.objects.create(user=cls.other, provider='vk', external_id='102')
         SellerPayment.objects.create(pk=1, details='Test seller account')
@@ -244,14 +243,14 @@ class CheckoutTests(TestCase):
 @override_settings(ORDER_CHECKOUT_ENABLED=True)
 class ConcurrentCheckoutTests(TransactionTestCase):
     def setUp(self):
-        role, _ = Role.objects.get_or_create(role=Role.RoleChoices.USER)
         catalog, _ = ProductCatalog.objects.get_or_create(code='cards', defaults={'name': 'Карточки'})
         self.product = ProductCard.objects.create(name='Last deck', describe='', price=100, stock=1,
                                                    catalog=catalog, is_published=True)
         self.clients = []
         for index in range(2):
-            user = get_user_model().objects.create_user(login=f'race{index}@example.com',
-                                                        password='test-only-pass', role=role)
+            user = User.objects.create_user(
+                login=f'race{index}@example.com', password='test-only-pass'
+            )
             MessengerLink.objects.create(user=user, provider='telegram', external_id=str(1000+index))
             client = Client()
             client.force_login(user)
@@ -284,11 +283,11 @@ class ConcurrentCheckoutTests(TransactionTestCase):
 class MessengerTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        users = get_user_model().objects
+        users = User.objects
         cls.user = users.create_user(login='bot-one@example.com', password='test-only-pass')
         cls.other = users.create_user(login='bot-two@example.com', password='test-only-pass')
         cls.admin = users.create_user(login='bot-admin@example.com', password='test-only-pass',
-                                      role=Role.objects.get(role=Role.RoleChoices.ADMIN))
+                                      role=User.Role.ADMIN)
 
     def setUp(self):
         self.client.force_login(self.user)
@@ -367,7 +366,7 @@ class MessengerTests(TestCase):
         self.assertFalse(MessengerLink.objects.exists())
 
     def test_status_and_payment_command_only_for_owner_and_current_invoice(self):
-        link = MessengerLink.objects.create(user=self.user,provider='telegram',external_id='1001')
+        MessengerLink.objects.create(user=self.user,provider='telegram',external_id='1001')
         order = Order.objects.create(user=self.user,number='OWN-ORDER',status='accepted',total=1000,
                                      shipping_cost=350,payment_status='awaiting',payment_details='Test bank details',
                                      reserve_until=timezone.now()+timedelta(hours=1))
@@ -400,7 +399,7 @@ class MessengerTests(TestCase):
 
     @override_settings(TELEGRAM_UPDATE_MODE='polling', TELEGRAM_WEBHOOK_SECRET='')
     def test_local_polling_links_and_deduplicates_without_webhook(self):
-        from backend.notifications.service import TelegramPoller
+        from notifications.service import TelegramPoller
         url = '/api/profile/messengers/telegram/'
         token = self.client.post(url, {'action':'start'}, content_type='application/json').json()['token']
         update = {'update_id':50,'message':{'from':{'id':1001},'chat':{'id':1001,'type':'private'},'text':'/start '+token}}
@@ -416,7 +415,7 @@ class MessengerTests(TestCase):
 
     @override_settings(TELEGRAM_UPDATE_MODE='polling')
     def test_polling_failure_does_not_advance_offset(self):
-        from backend.notifications.service import TelegramPoller
+        from notifications.service import TelegramPoller
         poller = TelegramPoller()
         with patch('notifications.service.telegram_call', return_value=[{'update_id':50}]):
             poller.poll()
@@ -449,7 +448,7 @@ class MessengerTests(TestCase):
 
     def test_vk_details_payload_and_transport(self):
         import json
-        from backend.notifications.service import transport
+        from notifications.service import transport
         MessengerLink.objects.create(user=self.user,provider='vk',external_id='2001')
         own=Order.objects.create(user=self.user,number='VK-OWN',status='shipped',total=500)
         self.vk('/orders',event='list')
@@ -469,8 +468,8 @@ class MessengerTests(TestCase):
             self.assertEqual(json.loads(keyboard['buttons'][0][0]['action']['payload'])['selena'],'detail:'+own.pk.hex)
 
     def test_bot_commands_and_telegram_keyboard(self):
-        from backend.notifications.service import register_telegram_commands, transport
-        from backend.notifications import bot_ui
+        from notifications.service import register_telegram_commands, transport
+        from notifications import bot_ui
         with patch('notifications.service.telegram_call',return_value=True) as call:
             register_telegram_commands()
             self.assertEqual(call.call_args.args[0],'setMyCommands')
@@ -480,7 +479,7 @@ class MessengerTests(TestCase):
             self.assertEqual(call.call_args.args[1]['reply_markup']['inline_keyboard'][0][0]['callback_data'],'orders:0')
 
     def test_bot_lists_paginate_and_history(self):
-        from backend.notifications.bot_ui import list_orders
+        from notifications.bot_ui import list_orders
         for i in range(7):
             Order.objects.create(user=self.user,number='PAGE-'+str(i))
         Order.objects.create(user=self.user,number='HISTORY-1',status='delivered')
@@ -494,7 +493,7 @@ class MessengerTests(TestCase):
         self.assertIn('HISTORY-1',text)
 
     def test_notification_templates_do_not_expose_payment_details_early(self):
-        from backend.notifications.bot_ui import format_order
+        from notifications.bot_ui import format_order
         order=Order.objects.create(user=self.user,number='TEMPLATE',total=6000,shipping_cost=960,payment_status='paid',tracking_number='1234567890',payment_details='Hidden details')
         for event in ('created','negotiating','paid','assembling','shipped','tracking','delivery','delivered','cancelled','refunded'):
             text=format_order(order,event=event)

@@ -60,7 +60,8 @@ def format_order(order,event=None,invoice=False,detail=False):
         items=list(order.items.all()[:9])
         if items:
             lines+=['','🛍 Состав заказа']+[f'• {i.product_name[:70]} × {i.quantity} — {money(i.unit_price*i.quantity)}' for i in items[:8]]
-            if len(items)>8: lines.append('… Остальные позиции — в личном кабинете.')
+            if len(items)>8:
+                lines.append('… Остальные позиции — в личном кабинете.')
     lines+=['','💰 Стоимость',f'Товары: {money(order.total)}']
     if order.shipping_cost is None:
         lines.append('Доставка: уточняется')
@@ -71,15 +72,21 @@ def format_order(order,event=None,invoice=False,detail=False):
     t=order.shipment.get('tracking',{})
     if provider or order.tracking_number or t.get('label'):
         lines+=['','📍 Доставка']
-        if provider: lines.append(provider)
+        if provider:
+            lines.append(provider)
         city=d.get('city') or d.get('place')
-        if city: lines.append(str(city)[:100])
+        if city:
+            lines.append(str(city)[:100])
         if detail or event=='created':
             address=', '.join(str(d[k])[:100] for k in ('index','street','house','corpus','building','room','delivery_point','point_address','address') if d.get(k))
-            if address: lines.append(address[:320])
-        if order.tracking_number: lines.append('Трек-номер: '+order.tracking_number)
-        if t.get('label'): lines.append(str(t['label'])[:250])
-        if t.get('location'): lines.append('Местоположение: '+str(t['location'])[:120])
+            if address:
+                lines.append(address[:320])
+        if order.tracking_number:
+            lines.append('Трек-номер: '+order.tracking_number)
+        if t.get('label'):
+            lines.append(str(t['label'])[:250])
+        if t.get('location'):
+            lines.append('Местоположение: '+str(t['location'])[:120])
     if order.reserve_until and order.payment_status in ('awaiting','not_invoiced'):
         lines+=['','⏳ Резерв до '+timezone.localtime(order.reserve_until).strftime('%d.%m.%Y, %H:%M %Z')]
     if invoice and invoice_current(order):
@@ -102,7 +109,7 @@ def format_order(order,event=None,invoice=False,detail=False):
 
 
 def list_orders(user,scope,page):
-    from backend.orders.models import Order
+    from orders.models import Order
     qs=Order.objects.filter(user=user).order_by('-created_at','pk')
     qs=qs.filter(status__in=['delivered','cancelled']) if scope=='history' else qs.exclude(status__in=['delivered','cancelled'])
     page=max(0,min(page,1000))
@@ -117,8 +124,11 @@ def list_orders(user,scope,page):
         lines.extend([f'{i}. {short_number(order)}',f'{icon} {stage} · {amount}',''])
         rows.append([button(f'Подробнее · {short_number(order)}','detail:'+order.pk.hex)])
     nav=[]
-    if page: nav.append(button('← Назад',scope+':'+str(page-1)))
-    if len(orders)>5: nav.append(button('Далее →',scope+':'+str(page+1)))
-    if nav: rows.append(nav)
+    if page:
+        nav.append(button('← Назад',scope+':'+str(page-1)))
+    if len(orders)>5:
+        nav.append(button('Далее →',scope+':'+str(page+1)))
+    if nav:
+        rows.append(nav)
     # VK inline keyboard allows at most 6 rows; use 5 orders + optional navigation.
     return '\n'.join(lines).strip(),rows

@@ -10,13 +10,13 @@ from django.db import transaction
 from django.db.models import F
 from django.http import JsonResponse
 from django.utils import timezone
-from backend.notifications.service import notify_order, active_links
+from notifications.service import notify_order, active_links
 
-from backend.cart.api import locked_cart, product_id
-from backend.cart.models import Cart
+from cart.api import locked_cart, product_id
+from cart.models import Cart
 from catalog.models import ProductCard
-from backend.delivery.api import clean
-from backend.profile_.http import body, fail, InvalidInput
+from delivery.api import clean
+from profile_.http import body, fail, InvalidInput
 from .models import Order, OrderItem, OrderStatusHistory
 
 SALT = 'selena.checkout.v1'

@@ -25,4 +25,4 @@ export function sessionFailure(error) {
   return {status: 'error', user: null, error: error?.message || 'Не удалось проверить авторизацию.'};
 }
 
-export const isAdmin = user => user?.role === 'Администратор';
+export const isAdmin = user => user?.role_code === 'admin';

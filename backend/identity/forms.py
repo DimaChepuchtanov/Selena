@@ -1,82 +1,89 @@
 from django import forms
-from django.db.models import Q
-from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth import authenticate
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
-from backend.identity.models.user import User
+from .models import User
 
 
-class RegisterForm(forms.Form):
-    email = forms.EmailField(label='Электронная почта', max_length=100, required=True)
-    password = forms.CharField(label='Пароль', widget=forms.PasswordInput, required=True)
-    password_confirm = forms.CharField(label='Повторите пароль', widget=forms.PasswordInput, required=True)
-    agreement = forms.BooleanField(label="Согласие на обработку персональных данных", required=True)
+class CredentialsForm(forms.Form):
+    email = forms.EmailField(
+        label="Электронная почта", max_length=User.LOGIN_MAX_LENGTH
+    )
+    password = forms.CharField(label="Пароль", widget=forms.PasswordInput, strip=False)
 
-    def clean_email(self):
-        email = self.cleaned_data["email"].strip().lower()
+    def clean_email(self) -> str:
+        """Приводит email к формату, в котором он хранится в базе."""
+        return User.objects.normalize_email(self.cleaned_data["email"])
 
+
+class RegisterForm(CredentialsForm):
+    password_confirm = forms.CharField(
+        label="Повторите пароль", widget=forms.PasswordInput, strip=False
+    )
+    agreement = forms.BooleanField(label="Согласие на обработку персональных данных")
+
+    @staticmethod
+    def duplicate_email_error() -> ValidationError:
+        """Создаёт единую ошибку для занятого адреса, в том числе при одновременной регистрации."""
+        return ValidationError(
+            "Пользователь с таким email уже существует.", code="unique"
+        )
+
+    def clean_email(self) -> str:
+        """Проверяет доступность адреса без учёта регистра."""
+        email = super().clean_email()
         if User.objects.filter(login__iexact=email).exists():
-            raise forms.ValidationError(
-                "Пользователь с таким email уже существует."
-            )
-
+            raise self.duplicate_email_error()
         return email
 
     def clean(self):
-        cleaned_data = super().clean()
-
-        password = cleaned_data.get("password")
-        password_confirm = cleaned_data.get("password_confirm")
-
-        if password and password_confirm:
-            if password != password_confirm:
-                self.add_error(
-                    "password_confirm",
-                    "Пароли не совпадают."
-                )
+        """Сверяет подтверждение и проверяет пароль с учётом логина."""
+        data = super().clean() or {}
+        password = data.get("password")
+        confirmation = data.get("password_confirm")
+        if password and confirmation and password != confirmation:
+            self.add_error("password_confirm", "Пароли не совпадают.")
 
         if password:
-            user = User(
-                login=cleaned_data.get("email", ""),
-            )
-
             try:
-                validate_password(password, user=user)
+                validate_password(password, user=User(login=data.get("email", "")))
             except ValidationError as error:
                 self.add_error("password", error)
+        return data
 
-        return cleaned_data
-
-    def save(self):
+    def save(self) -> User:
+        """Создаёт пользователя только по данным проверенной формы."""
         if not self.is_valid():
             raise ValueError("Форма содержит ошибки.")
-
-        data = self.cleaned_data
-
         return User.objects.create_user(
-            login=data["email"],
-            password=data["password"],
+            login=self.cleaned_data["email"],
+            password=self.cleaned_data["password"],
         )
 
 
-class LoginForm(forms.Form):
-    email = forms.EmailField(label="Email")
-    password = forms.CharField(widget=forms.PasswordInput, label="Пароль")
+class LoginForm(CredentialsForm):
     remember = forms.BooleanField(required=False, label="Запомнить меня")
 
     def __init__(self, *args, request=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.request = request
-        self.user = None
+        self.user: AbstractBaseUser | None = None
 
     def clean(self):
-        data = super().clean()
+        """Проверяет учётные данные и сохраняет найденного пользователя."""
+        data = super().clean() or {}
         if data.get("email") and data.get("password"):
-            self.user = authenticate(request=self.request, login=data["email"].strip().lower(), password=data["password"])
+            self.user = authenticate(
+                request=self.request, login=data["email"], password=data["password"]
+            )
             if self.user is None:
-                raise forms.ValidationError("Неверный email или пароль")
+                raise ValidationError("Неверный email или пароль", code="invalid_login")
         return data
 
-    def get_user(self):
+    def get_user(self) -> AbstractBaseUser:
+        """Возвращает пользователя после успешной аутентификации."""
+        if self.user is None:
+            raise ValueError("Пользователь не прошёл аутентификацию.")
         return self.user
