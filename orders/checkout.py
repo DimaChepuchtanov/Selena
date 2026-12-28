@@ -12,8 +12,8 @@ from django.http import JsonResponse
 from django.utils import timezone
 from notifications.service import notify_order, active_links
 
-from cart.api import locked_cart, product_id
-from cart.models import Cart
+from backend.cart.api import locked_cart, product_id
+from backend.cart.models import Cart
 from catalog.models import ProductCard
 from delivery.api import clean
 from profile_.http import body, fail, InvalidInput

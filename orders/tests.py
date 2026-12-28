@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connections
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 
-from cart.models import CartItem
+from backend.cart.models import CartItem
 from catalog.models import ProductCard, ProductCatalog
 from identity.models import Role
 from orders.models import Order, OrderStatusHistory, MessengerLink, SellerPayment, BotMessage, LinkChallenge

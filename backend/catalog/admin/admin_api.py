@@ -1,4 +1,5 @@
-"""Selena Znaju: private management endpoints for catalogs, cards, images."""
+from __future__ import annotations
+
 from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
@@ -9,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from identity.models.role import Role
-from .models import ProductCatalog, ProductCard, ProductImage
+from catalog.models import Catalog, Product, Image
 from orders.models import OrderItem
 from .admin_serializers import (
     CatalogSerializer, ProductWriteSerializer, AdminProductSerializer, UploadImageSerializer,

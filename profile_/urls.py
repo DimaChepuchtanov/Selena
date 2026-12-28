@@ -1,5 +1,5 @@
 from django.urls import path
-from cart import api as cart
+from backend.cart import api as cart
 from delivery import api as delivery
 from delivery import shipping_api
 from orders import api as orders

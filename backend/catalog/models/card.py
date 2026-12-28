@@ -18,7 +18,8 @@ from django.db.models import (
     PROTECT
 )
 
-from .catalog import ProductCatalog
+from .catalog import Catalog
+from common.database import Schema, get_schema
 
 
 if TYPE_CHECKING:
@@ -26,7 +27,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 
-class ProductCard(Model):
+class Product(Model):
     uuid: UUIDField[UUID, UUID] = UUIDField(
         verbose_name="Уникальный номер карточки товара",
         primary_key=True,
@@ -70,7 +71,7 @@ class ProductCard(Model):
     )
 
     catalog = ForeignKey(
-        ProductCatalog,
+        Catalog,
         on_delete=PROTECT
     )
 
@@ -79,7 +80,7 @@ class ProductCard(Model):
         return self.name
 
     class Meta:
-        db_table = '"product"."card"'
+        db_table = get_schema(Schema.CATALOG, "card")
         constraints = [
             CheckConstraint(
                 condition=Q(price__gte=Decimal("0")),

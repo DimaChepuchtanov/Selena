@@ -4,29 +4,28 @@ from django.shortcuts import redirect, get_object_or_404
 from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
 
-from .models import ProductCard, ProductCatalog, ProductImage
+from catalog.models import Product, Catalog, Image
 
 
 class PagesView(ViewSet):
     def catalog(self, request):
-        # Legacy Django URL: the storefront has moved to React.
         return redirect(settings.FRONTEND_ORIGIN.rstrip("/") + "/catalog")
 
 
 class CatalogView(ViewSet):
     def get_catalog(self, request):
-        catalogs = ProductCatalog.objects.order_by('-code')
+        catalogs = Catalog.objects.order_by('-code')
         return Response([{'id': cat.id, 'name': cat.name, 'code': cat.code} for cat in catalogs])
 
     def get_current_catalog(self, request, catalog_id):
-        catalog = get_object_or_404(ProductCatalog, pk=catalog_id)
+        catalog = get_object_or_404(Catalog, pk=catalog_id)
         products = (
-            ProductCard.objects
+            Product.objects
             .filter(catalog_id=catalog_id, is_published=True)
             .order_by('-created_at', 'uuid')
             .prefetch_related(Prefetch(
                 "images",
-                queryset=ProductImage.objects.filter(is_primary=True),
+                queryset=Image.objects.filter(is_primary=True),
                 to_attr="primary_images",
             ))
         )

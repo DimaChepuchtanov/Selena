@@ -13,11 +13,11 @@ from django.db.models import (
     Q
 )
 
-from .card import ProductCard
+from .card import Product
+from common.database import Schema, get_schema
 
 
-
-class ProductImage(Model):
+class Image(Model):
 
     def product_image_path(instance, filename):
         extension = Path(filename).suffix.lower()
@@ -28,7 +28,7 @@ class ProductImage(Model):
     )
 
     product = ForeignKey(
-        ProductCard,
+        Product,
         on_delete=CASCADE,
         related_name='images'
     )
@@ -49,7 +49,7 @@ class ProductImage(Model):
 
 
     class Meta:
-        db_table = '"product"."images"'
+        db_table = get_schema(Schema.CATALOG, "images")
         constraints = [
             UniqueConstraint(
                 fields=["product"],

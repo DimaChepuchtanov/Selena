@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
 from catalog.models import ProductCard, ProductCatalog
-from cart.models import CartItem
+from backend.cart.models import CartItem
 from delivery.models import DeliveryAddress
 from identity.models import Role
 from orders.models import Order, OrderItem, OrderStatusHistory

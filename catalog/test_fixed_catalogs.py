@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from catalog.models import ProductCatalog, ProductCard
 from identity.models import Role
-from cart.models import CartItem
+from backend.cart.models import CartItem
 
 
 class FixedCatalogTests(TestCase):

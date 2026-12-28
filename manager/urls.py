@@ -5,9 +5,9 @@ from django.views.generic import RedirectView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from catalog.public_detail_api import PublicProductDetail
-from cart.api import quote
+from backend.cart.api import quote
 from notifications.api import webhook
-from catalog.urls import urls as catalog_urls
+from backend.catalog.urls import urls as catalog_urls
 from identity.views import current_user_view
 from profile_.views import profile_page
 
