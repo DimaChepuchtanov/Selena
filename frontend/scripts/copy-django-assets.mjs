@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const frontend = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(frontend, '..');
-const variants = [root, resolve(root, '..')];
+const variants = [resolve(root, 'backend'), root, resolve(root, '..')];
 const sources = [
   ['pages/static/img/home', 'static/img/home'],
   ['identity/static/img', 'static/img'],

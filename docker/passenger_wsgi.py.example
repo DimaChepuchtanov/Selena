@@ -13,7 +13,7 @@ VENV_PYTHON = "/var/www/YOUR_ACCOUNT/data/selena-venv/bin/python"
 if sys.executable != VENV_PYTHON:
     os.execl(VENV_PYTHON, VENV_PYTHON, *sys.argv)
 
-sys.path.insert(0, PROJECT_ROOT)
+sys.path.insert(0, os.path.join(PROJECT_ROOT, 'backend'))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "manager.settings.prod")
 
 from manager.wsgi import application  # noqa: E402,F401

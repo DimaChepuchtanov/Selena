@@ -1,6 +1,6 @@
 # Selena Znaju — запуск React + Django + PostgreSQL через Docker
 
-Это **локальная среда разработки**, не production. Один `Dockerfile` содержит две цели сборки (`backend` и `frontend`); Compose запускает их отдельными контейнерами.
+Это **локальная среда разработки**, не production. Один `docker/Dockerfile` содержит две цели сборки (`backend` и `frontend`); Compose запускает их отдельными контейнерами.
 
 ## Первый запуск
 
@@ -19,12 +19,12 @@
 - **Документация API:** http://localhost:8000/api/docs/
 - **Админка Selena:** http://localhost:5173/manage
 
-Если 5173/8000 заняты, можно указать `FRONTEND_PORT` и `APP_PORT` в `.env`. При изменении порта frontend также обнови `CSRF_TRUSTED_ORIGINS` в `manager/settings/dev.py`.
+Если 5173/8000 заняты, можно указать `FRONTEND_PORT` и `APP_PORT` в `.env`. При изменении порта frontend также обнови `CSRF_TRUSTED_ORIGINS` в `backend/manager/settings/dev.py`.
 
 ## Как всё запускается
 
 1. `db` запускает PostgreSQL.
-2. `db-init` выполняет `db/init/001_create_schemas.sql` и `python manage.py migrate --noinput`, затем завершается с кодом 0.
+2. `db-init` выполняет `docker/db/init/001_create_schemas.sql` и `python manage.py migrate --noinput`, затем завершается с кодом 0.
 3. `web` запускает Django на внутреннем порту 8000.
 4. `frontend` запускает Vite на внутреннем порту 5173.
 

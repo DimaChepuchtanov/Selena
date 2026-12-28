@@ -1,7 +1,7 @@
 # Selena: VPS production deployment
 
-The original docker-compose.yml and Dockerfile are for development only.
-For a real VPS use compose.prod.yml and Dockerfile.production.
+The original docker-compose.yml and docker/Dockerfile are for development only.
+For a real VPS use compose.prod.yml and docker/Dockerfile.production.
 The production stack builds React in Node 22, serves it with container Nginx,
 runs Django via Gunicorn, and stores PostgreSQL and uploaded images in Docker
 volumes. Host Nginx terminates TLS and forwards requests to 127.0.0.1:8080.
@@ -20,7 +20,7 @@ is merged; before merge, test with git switch vps-production.
 
 From the root of Selena:
 
-    cp deploy/env.production.example .env.production
+    cp docker/env.production.example .env.production
     chmod 600 .env.production
     nano .env.production
 
@@ -66,7 +66,7 @@ On Ubuntu/Debian install host Nginx and Certbot:
     sudo apt update
     sudo apt install -y nginx certbot python3-certbot-nginx
 
-Copy deploy/nginx/host-vps.conf.example to /etc/nginx/sites-available/selena
+Copy docker/nginx/host-vps.conf.example to /etc/nginx/sites-available/selena
 and replace example.ru with the real domain in server_name. Enable it:
 
     sudo ln -s /etc/nginx/sites-available/selena /etc/nginx/sites-enabled/selena

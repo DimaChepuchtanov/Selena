@@ -1,3 +1,5 @@
+> Архив: описание первоначального переноса на React (ноябрь 2026). Не является текущей инструкцией запуска или спецификацией API. Актуальная инструкция: [frontend.md](../frontend.md).
+
 # Selena Znaju — React frontend
 
 Перенос страниц проекта **DimaChepuchtanov/Selena**, ветка `create-catalog` (проверено 04.11.2026), на React 19, React Router 7 и Vite 7.

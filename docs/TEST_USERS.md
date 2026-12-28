@@ -1,6 +1,6 @@
 # Тестовые пользователи Selena Znaju
 
-Миграция `identity.0008_create_development_test_users` создаёт два тестовых аккаунта **только когда `DEBUG=True`** (в проекте это `manager.settings.dev`).
+Миграция `identity.0008_create_development_test_users` создаёт два тестовых аккаунта **только при использовании `manager.settings.dev`** (в проекте это `manager.settings.dev`).
 
 | Роль | Логин | Пароль по умолчанию |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 Обнови ветку и запусти:
 
 ```bash
-git pull origin create-catalog
+git pull origin dev
 docker compose up -d --build
 docker compose logs db-init
 ```
