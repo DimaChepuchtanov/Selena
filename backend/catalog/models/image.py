@@ -17,7 +17,7 @@ from .card import Product
 from common.database import Schema, get_schema
 
 
-class Image(Model):
+class ProductImage(Model):
 
     def product_image_path(instance, filename):
         extension = Path(filename).suffix.lower()

@@ -1,13 +1,13 @@
 """Dedicated management serializers; the existing ProductSerializer is not replaced."""
 from rest_framework import serializers
-from .models import ProductCatalog, ProductCard, ProductImage
+from catalog.models import Catalog, Product, ProductImage
 
 
 class CatalogSerializer(serializers.ModelSerializer):
     product_count = serializers.IntegerField(read_only=True)
 
     class Meta:
-        model = ProductCatalog
+        model = Catalog
         fields = ('id', 'name', 'code', 'product_count')
 
 
@@ -20,12 +20,12 @@ class ProductWriteSerializer(serializers.Serializer):
     length_cm = serializers.IntegerField(min_value=0, max_value=200, required=False)
     width_cm = serializers.IntegerField(min_value=0, max_value=200, required=False)
     height_cm = serializers.IntegerField(min_value=0, max_value=200, required=False)
-    catalog = serializers.PrimaryKeyRelatedField(queryset=ProductCatalog.objects.all())
+    catalog = serializers.PrimaryKeyRelatedField(queryset=Catalog.objects.all())
     is_published = serializers.BooleanField(default=False, required=False)
 
     def validate_name(self, value):
         value = value.strip()
-        exists = ProductCard.objects.filter(name__iexact=value)
+        exists = Product.objects.filter(name__iexact=value)
         if self.instance:
             exists = exists.exclude(pk=self.instance.pk)
         if exists.exists():
@@ -33,7 +33,7 @@ class ProductWriteSerializer(serializers.Serializer):
         return value
 
     def create(self, validated_data):
-        return ProductCard.objects.create(**validated_data)
+        return Product.objects.create(**validated_data)
 
     def update(self, instance, validated_data):
         for field, value in validated_data.items():
@@ -59,7 +59,7 @@ class AdminProductSerializer(serializers.ModelSerializer):
     images = serializers.SerializerMethodField()
 
     class Meta:
-        model = ProductCard
+        model = Product
         fields = (
             'uuid', 'name', 'describe', 'price', 'stock', 'catalog',
             'catalog_name', 'catalog_code', 'is_published', 'created_at', 'images',

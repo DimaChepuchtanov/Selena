@@ -1,6 +1,6 @@
 """Security regression tests, run in both dev and production test environments."""
 import json
-from catalog.models import ProductCatalog
+from catalog.models import Catalog
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 
@@ -51,7 +51,7 @@ class DeploymentSecurityTests(TestCase):
         client.force_login(self.administrator)
         token = client.get("/user/csrf/").json()["csrfToken"]
         response = client.post(
-            "/api/manage/products/", data=json.dumps({"name":"CSRF test product","price":100,"stock":1,"catalog":ProductCatalog.objects.get(code="cards").pk}),
+            "/api/manage/products/", data=json.dumps({"name":"CSRF test product","price":100,"stock":1,"catalog":Catalog.objects.get(code="cards").pk}),
             content_type="application/json", HTTP_X_CSRFTOKEN=token,
         )
         self.assertEqual(response.status_code, 201)

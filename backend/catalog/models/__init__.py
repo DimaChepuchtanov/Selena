@@ -1,10 +1,10 @@
 from .card import Product
 from .catalog import Catalog
-from .photo import Image
+from .image import ProductImage
 
 
 __all__ = [
     "Product",
     "Catalog",
-    "Image",
+    "ProductImage",
 ]

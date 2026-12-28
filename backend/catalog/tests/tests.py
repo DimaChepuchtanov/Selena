@@ -13,14 +13,14 @@ from django.test.utils import CaptureQueriesContext
 from PIL import Image
 
 from backend.identity.models import Role
-from .models import ProductCard, ProductCatalog, ProductImage
+from catalog.models import Product, Catalog, ProductImage
 
 
 class CatalogApiTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.catalog = ProductCatalog.objects.get(code="cards")
-        cls.product = ProductCard.objects.create(
+        cls.catalog = Catalog.objects.get(code="cards")
+        cls.product = Product.objects.create(
             name="Тестовый оракул",
             describe="Описание тестовой колоды",
             price=1999,
@@ -33,7 +33,7 @@ class CatalogApiTests(TestCase):
             img="products/test-cover.png",
             is_primary=True,
         )
-        cls.draft = ProductCard.objects.create(
+        cls.draft = Product.objects.create(
             name="Неопубликованный товар",
             describe="Черновик",
             price=100,
@@ -62,7 +62,7 @@ class CatalogApiTests(TestCase):
 
     def test_primary_image_prefetch_avoids_n_plus_one(self):
         for index in range(4):
-            item = ProductCard.objects.create(
+            item = Product.objects.create(
                 name=f"Колода {index}", describe="", price=50, stock=1,
                 catalog=self.catalog, is_published=True,
             )
@@ -100,7 +100,7 @@ class CatalogApiTests(TestCase):
         self.assertEqual(renamed.status_code, 409)
         self.catalog.refresh_from_db()
         self.assertEqual(self.catalog.name, "Карточки")
-        self.assertEqual(ProductCatalog.objects.count(), 2)
+        self.assertEqual(Catalog.objects.count(), 2)
 
     def test_cannot_delete_catalog_with_products(self):
         role, _ = Role.objects.get_or_create(role=Role.RoleChoices.ADMIN)
@@ -193,17 +193,17 @@ class CatalogExtendedTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.decks = ProductCatalog.objects.get(code="cards")
-        cls.acc = ProductCatalog.objects.get(code="accessories")
-        cls.visible = ProductCard.objects.create(
+        cls.decks = Catalog.objects.get(code="cards")
+        cls.acc = Catalog.objects.get(code="accessories")
+        cls.visible = Product.objects.create(
             name="Колода Солнце", describe="Слово для поиска: созвездие",
             price=1200, stock=2, catalog=cls.decks, is_published=True,
         )
-        cls.hidden = ProductCard.objects.create(
+        cls.hidden = Product.objects.create(
             name="Черновик Луна", describe="Секрет", price=100,
             stock=0, catalog=cls.decks, is_published=False,
         )
-        cls.other = ProductCard.objects.create(
+        cls.other = Product.objects.create(
             name="Чехол", describe="Аксессуар", price=200,
             stock=1, catalog=cls.acc, is_published=True,
         )

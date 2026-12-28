@@ -4,7 +4,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import ProductCard, ProductImage
+from .models import Product, ProductImage
 
 
 class PublicProductDetail(APIView):
@@ -12,7 +12,7 @@ class PublicProductDetail(APIView):
 
     def get(self, request, product_id):
         product = get_object_or_404(
-            ProductCard.objects.select_related("catalog").prefetch_related(
+            Product.objects.select_related("catalog").prefetch_related(
                 Prefetch(
                     "images",
                     queryset=ProductImage.objects.order_by("-is_primary", "id"),

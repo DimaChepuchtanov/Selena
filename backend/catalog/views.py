@@ -4,7 +4,7 @@ from django.shortcuts import redirect, get_object_or_404
 from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
 
-from catalog.models import Product, Catalog, Image
+from catalog.models import Product, Catalog, ProductImage
 
 
 class PagesView(ViewSet):
@@ -25,7 +25,7 @@ class CatalogView(ViewSet):
             .order_by('-created_at', 'uuid')
             .prefetch_related(Prefetch(
                 "images",
-                queryset=Image.objects.filter(is_primary=True),
+                queryset=ProductImage.objects.filter(is_primary=True),
                 to_attr="primary_images",
             ))
         )

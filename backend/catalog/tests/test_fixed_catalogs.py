@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.db.models.deletion import ProtectedError
 from uuid import uuid4
 
-from catalog.models import ProductCatalog, ProductCard
+from catalog.models import Catalog, Product
 from backend.identity.models import Role
 from backend.cart.models import CartItem
 
@@ -12,14 +12,14 @@ from backend.cart.models import CartItem
 class FixedCatalogTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.cards = ProductCatalog.objects.get(code='cards')
-        cls.acc = ProductCatalog.objects.get(code='accessories')
+        cls.cards = Catalog.objects.get(code='cards')
+        cls.acc = Catalog.objects.get(code='accessories')
         cls.admin = get_user_model().objects.create_user(
             login='fixed-catalog-admin@example.com', password='SyntheticTestOnly2026!',
             role=Role.objects.get(role=Role.RoleChoices.ADMIN))
         cls.buyer = get_user_model().objects.create_user(
             login='fixed-catalog-buyer@example.com', password='SyntheticTestOnly2026!')
-        cls.product = ProductCard.objects.create(
+        cls.product = Product.objects.create(
             name='Card for moving', catalog=cls.cards, describe='Test',
             price=300, stock=4, is_published=True)
 
@@ -34,7 +34,7 @@ class FixedCatalogTests(TestCase):
     def test_database_rejects_unknown_duplicate_and_mismatched_codes(self):
         for code, name in [('extra','Extra'),('cards','Карточки'),('accessories','Other')]:
             with self.subTest(code=code,name=name), self.assertRaises(IntegrityError), transaction.atomic():
-                ProductCatalog.objects.create(code=code,name=name)
+                Catalog.objects.create(code=code,name=name)
 
     def test_catalog_with_products_cannot_be_deleted_at_model_level(self):
         with self.assertRaises(ProtectedError):
