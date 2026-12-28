@@ -3,7 +3,7 @@ from django.core.cache import cache
 from django.http import JsonResponse,HttpResponse
 from django.shortcuts import get_object_or_404
 from django.db import transaction
-from profile_.http import endpoint, body, fail, InvalidInput
+from common.http import InvalidInput, body, endpoint, fail
 from cart.models import Cart
 from orders.models import Order
 from . import carriers

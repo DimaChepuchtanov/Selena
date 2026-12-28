@@ -4,7 +4,7 @@ from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 
-from profile_.http import body, endpoint, InvalidInput
+from common.http import InvalidInput, body, endpoint
 from .models import DeliveryAddress
 
 COMMON = {'fio', 'phone', 'region'}

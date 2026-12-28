@@ -1,6 +1,5 @@
 """Integration tests against the disposable Docker stack."""
 import os
-import uuid
 from playwright.sync_api import sync_playwright, expect
 
 BASE = os.environ.get('SELENA_E2E_URL', 'http://localhost:5173')
@@ -19,7 +18,7 @@ def login(page, email, password):
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = p.chromium.launch(channel=os.getenv("SELENA_BROWSER_CHANNEL"))
     context = browser.new_context()
     page = context.new_page()
     page.set_default_timeout(20000)

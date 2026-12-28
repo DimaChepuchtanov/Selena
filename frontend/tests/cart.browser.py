@@ -17,7 +17,7 @@ def login(page, email, password):
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = p.chromium.launch(channel=os.getenv("SELENA_BROWSER_CHANNEL"))
     guest = browser.new_context()
     a = guest.new_page()
     a.goto(BASE+'/product/'+PRODUCT)

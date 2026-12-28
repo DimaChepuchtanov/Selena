@@ -9,7 +9,7 @@ PASSWORD = os.environ['SELENA_PROFILE_TEST_PASSWORD']
 PRODUCT = os.environ['PROFILE_TEST_PRODUCT']
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = p.chromium.launch(channel=os.getenv("SELENA_BROWSER_CHANNEL"))
     page = browser.new_page()
     page.goto(BASE + '/checkout')
     expect(page.get_by_label('Электронная почта')).to_be_visible()

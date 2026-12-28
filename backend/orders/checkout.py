@@ -16,7 +16,7 @@ from cart.api import locked_cart, product_id
 from cart.models import Cart
 from catalog.models import ProductCard
 from delivery.api import clean
-from profile_.http import body, fail, InvalidInput
+from common.http import InvalidInput, body, fail
 from .models import Order, OrderItem, OrderStatusHistory
 
 SALT = 'selena.checkout.v1'

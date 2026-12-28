@@ -1,7 +1,9 @@
+from django.conf import settings
 from django.contrib.auth import login, logout
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
+from django.shortcuts import redirect
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
@@ -14,6 +16,13 @@ def _form_errors(form: CredentialsForm) -> JsonResponse:
     return JsonResponse(
         {"ok": False, "errors": form.errors.get_json_data()}, status=400
     )
+
+
+@never_cache
+def profile_redirect(request):
+    """Направляет посетителя старого адреса в личный кабинет или на форму входа."""
+    target = "/profile" if request.user.is_authenticated else "/auth?next=%2Fprofile"
+    return redirect(settings.FRONTEND_ORIGIN.rstrip("/") + target)
 
 
 @never_cache

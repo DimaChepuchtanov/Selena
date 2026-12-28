@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `pages/templates/home.html` | `/` | Главная, витрина, категории, фон, декоративные карты, блок автора |
 | `identity/templates/auth.html` | `/auth`, `/reg` | Формы входа/регистрации, переключение вкладок, CSRF + POST в Django |
-| `profile_/templates/profile.html` | `/profile` | Пользователь, СДЭК, Почта России, история покупок/просмотров |
+| Личный кабинет | `/profile` | Корзина, адреса доставки, история заказов, мессенджеры |
 | `catalog/templates/catalog.html` | `/catalog` | 5 колонок, фильтры с GET на Django, поиск, сортировка, fallback-изображения |
 | `catalog/templates/product.html` | `/product/:id` | Галерея, остаток, цена, количество, демо-корзина |
 
@@ -79,11 +79,11 @@ frontend/
 
 **Карточка товара:** React сначала ищет `GET /api/catalog/products/<uuid>/`, а при HTTP 404/405 пытается найти UUID в существующих списках. Во втором случае **нет фото и описания**, выводится заглушка. Для полной галереи нужен новый Django endpoint деталей с изображениями.
 
-**Авторизация:** существующие Django endpoints `POST /user/auth/` и `POST /user/reg/` используют *сессионную авторизацию*. `src/api/client.js` получает CSRF-cookie через `GET /user/auth/`, затем POST-ит формы с `credentials: same-origin`; успешный redirect ведёт React на профиль. Это не требует хранения токена в `localStorage`.
+**Авторизация.** Клиент получает CSRF-токен через `GET /user/csrf/` и отправляет форму на `POST /user/auth/` или `POST /user/reg/`. После входа React запрашивает `GET /api/me/` и возвращает пользователя на исходную страницу или в личный кабинет.
 
-**Профиль:** сейчас отсутствуют backend endpoints `GET /api/me/`, `GET /api/profile/delivery/`, `GET /api/profile/purchases/`, `GET /api/profile/views/`, `PUT /api/profile/delivery/<service>/`. Пока их нет, профиль отображает уведомление и **не даёт сохранять якобы реальные данные**. Следующий шаг — добавить эти API в Django, а сервер должен проверять авторизацию и права доступа.
+**Личный кабинет.** Запросы из `src/api/profile.js` используют общий префикс `/api/profile/`. Django направляет `cart/` в приложение `cart`, `delivery/` в `delivery`, `orders/` в `orders`, а `messengers/` в `notifications`. Старый адрес `/profile/` перенаправляет пользователя на страницу React с учётом сессии.
 
-**Корзина:** локальная демонстрация, пока нет backend заказов/оплаты. Не используйте её как подтверждение покупки.
+**Корзина.** После входа клиент объединяет гостевые позиции с корзиной пользователя через `POST /api/profile/cart/merge/`.
 
 ## Изображения
 

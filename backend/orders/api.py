@@ -7,7 +7,7 @@ from .models import SellerPayment
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 
-from profile_.http import endpoint, body, fail, InvalidInput
+from common.http import InvalidInput, body, endpoint, fail
 from .models import Order, OrderStatusHistory
 from .checkout import create_order, preview, release_stock
 

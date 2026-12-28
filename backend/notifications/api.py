@@ -13,7 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from orders.models import MessengerLink, LinkChallenge, BotMessage, BotEvent, SellerPayment, Order
-from profile_.http import endpoint, body, fail, InvalidInput
+from common.http import InvalidInput, body, endpoint, fail
 from .service import PROVIDERS, active_links, configured, bot_url, digest, enqueue, inbound, process_telegram_update, button_action
 from . import bot_ui
 

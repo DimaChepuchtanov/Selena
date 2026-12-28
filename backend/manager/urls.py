@@ -8,16 +8,18 @@ from catalog.public_detail_api import PublicProductDetail
 from cart.api import quote
 from notifications.api import webhook
 from catalog.urls import urls as catalog_urls
-from identity.views import current_user_view
-from profile_.views import profile_page
+from identity.views import current_user_view, profile_redirect
 
 urlpatterns = [
     path("api/bots/<str:provider>/", webhook),
     path("", RedirectView.as_view(url=settings.FRONTEND_ORIGIN + "/", permanent=False)),
-    path("profile/", profile_page),
+    path("profile/", profile_redirect, name="profile-redirect"),
     path("user/", include("identity.urls")),
     path("api/cart/quote/", quote, name="cart-quote"),
-    path("api/profile/", include("profile_.urls")),
+    path("api/profile/cart/", include("cart.urls")),
+    path("api/profile/delivery/", include("delivery.urls")),
+    path("api/profile/orders/", include("orders.urls")),
+    path("api/profile/messengers/", include("notifications.urls")),
     path("api/manage/orders/", include("orders.admin_urls")),
     path("api/me/", current_user_view, name="current-user"),
     path("api/manage/", include("catalog.admin.admin_urls")),
