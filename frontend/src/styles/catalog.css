@@ -67,3 +67,51 @@ h1,h2,h3,p{margin-top:0}h1,h2,h3{font-family:var(--serif);font-weight:400}h1 em,
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 
 .catalog-stock-filter{display:inline-flex;align-items:center;gap:9px;margin:6px 0 22px;color:#d8cbb5;font:13px Arial;cursor:pointer}.catalog-stock-filter input{accent-color:#d5ae68;width:17px;height:17px}.catalog-stock-filter input:focus-visible{outline:2px solid #d5ae68;outline-offset:3px}
+.product-layout {
+    grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
+    gap: clamp(30px, 5vw, 80px);
+}
+
+.gallery {
+    width: 100%;
+    max-width: 480px;
+}
+
+.gallery__main {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 1 / 1;
+}
+
+.gallery__main > img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 18px;
+}
+
+.gallery__corner-mark {
+    left: 24px;
+    top: 20px;
+}
+
+.gallery__number {
+    right: 24px;
+    bottom: 20px;
+}
+
+@media (max-width: 760px) {
+    .product-layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 30px;
+    }
+
+    .gallery {
+        margin: 0 auto;
+    }
+
+    .gallery__main > img {
+        padding: 14px;
+    }
+}
