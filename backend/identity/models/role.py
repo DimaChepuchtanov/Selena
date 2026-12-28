@@ -21,14 +21,16 @@ class Role(Model):
 
     uuid: UUIDField[UUID, UUID] = UUIDField(
         primary_key=True,
-        default=uuid4
+        default=uuid4,
+        editable=False,
     )
 
     role: CharField[str, str] = CharField(
         verbose_name="Наименование роли",
         max_length=20,
         choices=RoleChoices.choices,
-        default=RoleChoices.USER
+        default=RoleChoices.USER,
+        unique=True
     )
 
     @override

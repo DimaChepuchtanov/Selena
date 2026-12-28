@@ -16,9 +16,7 @@ class RegisterForm(forms.Form):
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
 
-        if User.objects.filter(
-            Q(login__iexact=email)
-        ).exists():
+        if User.objects.filter(login__iexact=email).exists():
             raise forms.ValidationError(
                 "Пользователь с таким email уже существует."
             )
