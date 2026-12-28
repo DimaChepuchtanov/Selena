@@ -6,15 +6,17 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM nginx:1.27-alpine AS frontend
-COPY deploy/nginx/container.conf /etc/nginx/conf.d/default.conf
+COPY docker/nginx/container.conf /etc/nginx/conf.d/default.conf
 COPY --from=frontend-builder /app/frontend/dist/ /usr/share/nginx/html/
 EXPOSE 80
 
 FROM python:3.12-slim AS backend
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-WORKDIR /app
-COPY requirements.txt requirements.prod.txt ./
+WORKDIR /app/backend
+COPY backend/requirements.txt backend/requirements.prod.txt ./
 RUN pip install --no-cache-dir -r requirements.prod.txt
-COPY . .
+COPY backend/ ./
+COPY docker/db/ /app/docker/db/
+COPY docker/scripts/ /app/docker/scripts/
 EXPOSE 8000
 CMD ["gunicorn", "manager.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "60", "--access-logfile", "-", "--error-logfile", "-"]

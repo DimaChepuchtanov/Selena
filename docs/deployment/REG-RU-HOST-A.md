@@ -26,6 +26,6 @@ Pre-deployment checks (must pass BEFORE uploading the Python backend):
 If these cannot be met, move the backend to a VPS; React can be served as static
 content, or move everything to the VPS to keep same-origin cookies and CSRF.
 
-Template deploy/passenger_wsgi.py.example is provided ONLY after checks pass.
+Template docker/passenger_wsgi.py.example is provided ONLY after checks pass.
 Do not set DJANGO_SETTINGS_MODULE=manager.settings.dev on a public website.
 Do not publish .env, source code, SQLite/PostgreSQL dumps or media backups.

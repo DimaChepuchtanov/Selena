@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${PG_PASSWORD:-change-me}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./db/init/001_create_schemas.sql:/docker-entrypoint-initdb.d/001_create_schemas.sql:ro
+      - ./docker/db/init/001_create_schemas.sql:/docker-entrypoint-initdb.d/001_create_schemas.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -18,7 +18,7 @@ services:
   db-init:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
       target: backend
     restart: "no"
     environment:
@@ -38,13 +38,13 @@ services:
       - sh
       - -ec
       - |
-        python manage.py shell -c "from pathlib import Path; from django.db import connection; sql = Path('db/init/001_create_schemas.sql').read_text(encoding='utf-8'); connection.cursor().execute(sql)"
+        python manage.py shell -c "from pathlib import Path; from django.db import connection; sql = Path('../docker/db/init/001_create_schemas.sql').read_text(encoding='utf-8'); connection.cursor().execute(sql)"
         python manage.py migrate --noinput
 
   web:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
       target: backend
     restart: unless-stopped
     environment:
@@ -103,7 +103,7 @@ services:
   bot-worker:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
       target: backend
     restart: unless-stopped
     environment:
@@ -151,7 +151,7 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
       target: frontend
     restart: unless-stopped
     environment:

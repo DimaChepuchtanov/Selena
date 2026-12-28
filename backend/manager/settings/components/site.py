@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, Final
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
 
 TEMPLATES: Final[list[dict[str, Any]]] = [
     {

@@ -10,7 +10,7 @@ from pathlib import Path
 from .components import *  # noqa: F401,F403
 from .base import *  # noqa: F401,F403
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEBUG = False
 
 SITE_DOMAIN = os.environ.get("SITE_DOMAIN", "").strip().lower()

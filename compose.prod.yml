@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${PG_PASSWORD:?Set PG_PASSWORD in .env.production}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./db/init/001_create_schemas.sql:/docker-entrypoint-initdb.d/001_create_schemas.sql:ro
+      - ./docker/db/init/001_create_schemas.sql:/docker-entrypoint-initdb.d/001_create_schemas.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-p", "5432"]
       interval: 5s
@@ -20,7 +20,7 @@ services:
     image: selena-prod-backend
     build:
       context: .
-      dockerfile: Dockerfile.production
+      dockerfile: docker/Dockerfile.production
       target: backend
     env_file: [.env.production]
     environment:
@@ -35,14 +35,14 @@ services:
     volumes:
       - django_static:/app/staticfiles
       - media_data:/app/media
-    command: ["sh", "deploy/scripts/init-production.sh"]
+    command: ["sh", "/app/docker/scripts/init-production.sh"]
     restart: "no"
     security_opt: ["no-new-privileges:true"]
   web:
     image: selena-prod-backend
     build:
       context: .
-      dockerfile: Dockerfile.production
+      dockerfile: docker/Dockerfile.production
       target: backend
     env_file: [.env.production]
     environment:
@@ -69,7 +69,7 @@ services:
     image: selena-prod-backend
     build:
       context: .
-      dockerfile: Dockerfile.production
+      dockerfile: docker/Dockerfile.production
       target: backend
     env_file: [.env.production]
     environment:
@@ -88,7 +88,7 @@ services:
     image: selena-prod-frontend
     build:
       context: .
-      dockerfile: Dockerfile.production
+      dockerfile: docker/Dockerfile.production
       target: frontend
     depends_on:
       web:
