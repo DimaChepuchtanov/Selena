@@ -59,6 +59,50 @@ class CatalogApiTests(TestCase):
             404,
         )
 
+    def test_characteristics_public_admin_and_legacy_products(self):
+        endpoint = f"/api/catalog/products/{self.product.pk}/"
+        self.assertEqual(self.client.get(endpoint).json()["characteristics"], [])
+        user = User.objects.create_user(
+            login="characteristics-admin@example.com",
+            password="SafePassword-2026!", role=User.Role.ADMIN,
+        )
+        self.client.force_login(user)
+        admin_endpoint = f"/api/manage/products/{self.product.pk}/"
+        specs = [{"name": "Количество карт", "value": "69"},
+                 {"name": "Размер", "value": "7,3 × 10,9 см"}]
+        response = self.client.patch(
+            admin_endpoint, data=json.dumps({"characteristics": specs}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["characteristics"], specs)
+        self.assertEqual(self.client.get(endpoint).json()["characteristics"], specs)
+        self.assertEqual(self.client.get(endpoint).json()["description"], self.product.describe)
+        response = self.client.patch(
+            admin_endpoint, data=json.dumps({"price": 2100}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["characteristics"], specs)
+        for invalid in (
+            [{"name": "", "value": "69"}],
+            [{"name": "Размер", "value": " "}],
+            [{"name": "Размер", "value": "1"}, {"name": "размер", "value": "2"}],
+            [{"name": str(i), "value": "1"} for i in range(31)],
+        ):
+            response = self.client.patch(
+                admin_endpoint, data=json.dumps({"characteristics": invalid}),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.client.get(endpoint).json()["characteristics"], specs)
+        response = self.client.patch(
+            admin_endpoint, data=json.dumps({"characteristics": []}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get(endpoint).json()["characteristics"], [])
+
     def test_primary_image_prefetch_avoids_n_plus_one(self):
         for index in range(4):
             item = Product.objects.create(

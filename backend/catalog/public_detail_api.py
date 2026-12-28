@@ -29,6 +29,7 @@ class PublicProductDetail(APIView):
             "describe": product.describe,
             "description": product.describe,
             "full_description": product.describe,
+            "characteristics": product.characteristics,
             "price": product.price,
             "stock": product.stock,
             "catalog": product.catalog_id,

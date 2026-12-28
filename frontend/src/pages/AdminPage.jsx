@@ -4,7 +4,7 @@ import { adminApi } from '../api/admin';
 import { ProductShowcase } from '../components/ProductShowcase';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
-import { DEFAULT_IMAGE, normalizeProduct, priceLabel } from '../utils/format';
+import { DEFAULT_IMAGE, normalizeCharacteristics, normalizeProduct, priceLabel } from '../utils/format';
 
 function Msg({message,kind='info'}) { return message ? <div role={kind==='error'?'alert':'status'} className={`manage-message manage-message--${kind}`}>{message}</div> : null; }
 
@@ -41,7 +41,7 @@ export function AdminProductsPage() {
   </section>;
 }
 
-const emptyForm={name:'',describe:'',price:'',stock:'0',catalog:'',is_published:false,weight_g:'0',length_cm:'0',width_cm:'0',height_cm:'0'};
+const emptyForm={name:'',describe:'',characteristics:[],price:'',stock:'0',catalog:'',is_published:false,weight_g:'0',length_cm:'0',width_cm:'0',height_cm:'0'};
 function previewItem(form,photos,catalogs,primaryKey,id) {
   const sorted=[...photos].sort((a,b)=>Number(b.key===primaryKey)-Number(a.key===primaryKey));
   const name= form.name.trim() || 'Название новой колоды';
@@ -50,6 +50,7 @@ function previewItem(form,photos,catalogs,primaryKey,id) {
     catalog_name:catalogs.find(c=>String(c.id)===String(form.catalog))?.name||'Карточки',
     category:catalogs.find(c=>String(c.id)===String(form.catalog))?.code||'cards',
     description:form.describe,full_description:form.describe,
+    characteristics:normalizeCharacteristics(form.characteristics),
     images:sorted.length?sorted.map(p=>p.url):[DEFAULT_IMAGE]
   };
 }
@@ -64,9 +65,19 @@ export function AdminProductEditor() {
   const createdUrls = useRef(new Set());
   useEffect(() => () => {for(const url of createdUrls.current) URL.revokeObjectURL(url);}, []);
   useEffect(()=>{let active=true;setLoading(true);setError('');Promise.all([adminApi.catalogs(),editing?adminApi.product(id):Promise.resolve(null)])
-    .then(([cs,p])=>{if(!active)return;setCatalogs(cs);setForm(p?{name:p.name,describe:p.describe||'',price:String(p.price),stock:String(p.stock),catalog:String(p.catalog),is_published:p.is_published,...Object.fromEntries(['weight_g','length_cm','width_cm','height_cm'].map(k=>[k,String(p[k]??0)]))}:{...emptyForm,catalog:String(cs[0]?.id||'')});const list=p?.images?.map(img=>({key:`saved:${img.id}`,id:img.id,url:img.url,file:null}))||[];setPhotos(list);setPrimaryKey(p?.images?.find(x=>x.is_primary)?`saved:${p.images.find(x=>x.is_primary).id}`:list[0]?.key||null);setRemoved([]);})
+    .then(([cs,p])=>{if(!active)return;setCatalogs(cs);setForm(p?{name:p.name,describe:p.describe||'',characteristics:normalizeCharacteristics(p.characteristics).map(item=>({...item,key:crypto.randomUUID()})),price:String(p.price),stock:String(p.stock),catalog:String(p.catalog),is_published:p.is_published,...Object.fromEntries(['weight_g','length_cm','width_cm','height_cm'].map(k=>[k,String(p[k]??0)]))}:{...emptyForm,catalog:String(cs[0]?.id||'')});const list=p?.images?.map(img=>({key:`saved:${img.id}`,id:img.id,url:img.url,file:null}))||[];setPhotos(list);setPrimaryKey(p?.images?.find(x=>x.is_primary)?`saved:${p.images.find(x=>x.is_primary).id}`:list[0]?.key||null);setRemoved([]);})
     .catch(e=>active&&setError(e.message)).finally(()=>active&&setLoading(false));return()=>{active=false;};},[id,editing]);
   function change(name,value){setForm(s=>({...s,[name]:value}));}
+  function addCharacteristic(){
+    const key=crypto.randomUUID();
+    setForm(s=>s.characteristics.length>=30?s:{...s,characteristics:[...s.characteristics,{key,name:'',value:''}]});
+  }
+  function changeCharacteristic(key,field,value){
+    setForm(s=>({...s,characteristics:s.characteristics.map(item=>item.key===key?{...item,[field]:value}:item)}));
+  }
+  function removeCharacteristic(key){
+    setForm(s=>({...s,characteristics:s.characteristics.filter(item=>item.key!==key)}));
+  }
   function addFiles(e){
     const files=[...e.target.files];e.target.value='';
     const valid=files.filter(f=>['image/jpeg','image/png','image/webp'].includes(f.type)&&f.size<=10*1024*1024);
@@ -80,7 +91,10 @@ export function AdminProductEditor() {
 
   async function save(e){e.preventDefault();setSaving(true);setError('');setNotice('');let savedId=id;
     try {
-      const values={name:form.name.trim(),describe:form.describe,price:Number(form.price),stock:Number(form.stock),catalog:Number(form.catalog),...Object.fromEntries(['weight_g','length_cm','width_cm','height_cm'].map(k=>[k,Number(form[k])]))};
+      const characteristics=form.characteristics.map(({name,value})=>({name:name.trim(),value:value.trim()}));
+      if(characteristics.some(item=>!item.name||!item.value))throw new Error('Заполните название и значение каждой характеристики или удалите пустую строку.');
+      if(new Set(characteristics.map(item=>item.name.toLocaleLowerCase('ru'))).size!==characteristics.length)throw new Error('Названия характеристик не должны повторяться.');
+      const values={name:form.name.trim(),describe:form.describe,characteristics,price:Number(form.price),stock:Number(form.stock),catalog:Number(form.catalog),...Object.fromEntries(['weight_g','length_cm','width_cm','height_cm'].map(k=>[k,Number(form[k])]))};
       if(!values.name||!values.catalog||!Number.isInteger(values.price)||values.price<0||!Number.isInteger(values.stock)||values.stock<0)throw new Error('Проверьте название, каталог, цену и остаток.');
       // A new product is always created unpublished; publish only after uploads finish.
       if(editing)await adminApi.updateProduct(savedId,values);
@@ -116,7 +130,17 @@ export function AdminProductEditor() {
       <label className="manage-field">Остаток, шт.<input type="number" min="0" step="1" required value={form.stock} onChange={e=>change('stock',e.target.value)}/></label>
       <h3 className="manage-field--full">Параметры упаковки одной единицы (0 — неизвестно)</h3>
       {[['weight_g','Вес, г',30000],['length_cm','Длина, см',200],['width_cm','Ширина, см',200],['height_cm','Высота, см',200]].map(([key,label,max])=><label className="manage-field" key={key}>{label}<input type="number" min="0" max={max} step="1" required value={form[key]} onChange={e=>change(key,e.target.value)}/></label>)}
-      <label className="manage-field manage-field--full">Описание<textarea rows={7} value={form.describe} onChange={e=>change('describe',e.target.value)} placeholder="Описание колоды, материалы, размер, комплектация..."/></label>
+      <section className="manage-characteristics manage-field--full" aria-label="Характеристики товара">
+        <h3>Характеристики товара</h3>
+        <p className="sz-muted">Отображаются под названием товара. Добавьте до 30 индивидуальных параметров.</p>
+        {form.characteristics.map((item,index)=><div className="manage-characteristic-row" key={item.key}>
+          <label className="manage-field">Название характеристики<input required maxLength={100} value={item.name} onChange={e=>changeCharacteristic(item.key,'name',e.target.value)} placeholder="Например: Количество карт"/></label>
+          <label className="manage-field">Значение<input required maxLength={300} value={item.value} onChange={e=>changeCharacteristic(item.key,'value',e.target.value)} placeholder="Например: 69"/></label>
+          <button type="button" className="button button--outline manage-characteristic-remove" aria-label={`Удалить характеристику ${index+1}`} onClick={()=>removeCharacteristic(item.key)}>×</button>
+        </div>)}
+        <button type="button" className="button button--outline" disabled={form.characteristics.length>=30} onClick={addCharacteristic}>+ Добавить характеристику</button>
+      </section>
+      <label className="manage-field manage-field--full">Описание и история создания<textarea rows={7} value={form.describe} onChange={e=>change('describe',e.target.value)} placeholder="Художественная концепция, символика и история создания товара..."/></label>
       <label className="manage-publish"><input type="checkbox" checked={form.is_published} onChange={e=>change('is_published',e.target.checked)}/><span><strong>Опубликовать после сохранения</strong><small>Если выключено, карточка видна только администраторам.</small></span></label>
     </div>
     <div className="manage-photo-panel"><div className="manage-photo-head"><div><h3>Фотографии товара</h3><p>Загрузите несколько изображений. Отметьте главную обложку — она будет первой в каталоге и галерее.</p></div><label className="manage-upload">+ Добавить фото<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={addFiles}/></label></div>
