@@ -40,7 +40,7 @@ export function CatalogPage() {
         {error && <div className="api-status" role="alert">Не удалось загрузить товары: {error}. <button type="button" className="button button--outline" onClick={retry}>Повторить</button></div>}
         {pending ? <p className="sz-loading">Получаем товары из каталога...</p> : !error && displayed.length ? <div className="products-grid">{displayed.map(p => <ProductCard product={p} key={p.id}/>)}</div> : !error && <div className="empty-state"><span aria-hidden="true">☾</span><h3>Пока ничего не найдено</h3><p>Попробуйте выбрать другую категорию или изменить запрос.</p><button className="button button--outline" onClick={() => {setParams({});}}>Показать все товары</button></div>}
       </section>
-      <section className="catalog-bottom shell"><div className="catalog-bottom__icon">✧</div><div><strong>Вещи, которым хочется доверить свою историю</strong><p>Откройте понравившуюся карточку, чтобы рассмотреть изображения и подробности.</p></div><Link to="/#delivery" className="text-link">О доставке ↗</Link></section>
+      <section className="catalog-bottom shell"><div className="catalog-bottom__icon">✧</div><div><strong>Вещи, которым хочется доверить свою историю</strong><p>Откройте понравившуюся карточку, чтобы рассмотреть изображения и подробности.</p></div><Link to="/#collections" className="text-link">Все коллекции ↗</Link></section>
     </main><SiteFooter/>
   </div>;
 }
