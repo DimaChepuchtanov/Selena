@@ -32,18 +32,10 @@ def current_user_view(request):
     })
 
 
-def page_context(login_form=None, register_form=None, initial_tab="login"):
-    return {
-        "login_form": login_form if login_form is not None else LoginForm(),
-        "register_form": register_form if register_form is not None else RegisterForm(),
-        "initial_tab": initial_tab,
-    }
-
-
 @require_http_methods(["GET", "POST"])
 def login_view(request):
     if request.method == "GET":
-        return render(request, "auth.html", page_context(initial_tab="login"))
+        return redirect("/auth")
 
     form = LoginForm(request.POST, request=request)
     if form.is_valid():
@@ -56,13 +48,13 @@ def login_view(request):
 
     if accepts_json(request):
         return JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=400)
-    return render(request, "auth.html", page_context(login_form=form), status=400)
+    return redirect("/auth")
 
 
 @require_http_methods(["GET", "POST"])
 def register_view(request):
     if request.method == "GET":
-        return render(request, "auth.html", page_context(initial_tab="register"))
+        return redirect("reg/")
 
     form = RegisterForm(request.POST)
     if form.is_valid():
@@ -74,7 +66,7 @@ def register_view(request):
 
     if accepts_json(request):
         return JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=400)
-    return render(request, "auth.html", page_context(register_form=form, initial_tab="register"), status=400)
+    return redirect("reg/")
 
 
 @require_POST

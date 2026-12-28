@@ -8,7 +8,8 @@ from django.db.models import UUIDField, EmailField, ForeignKey, PROTECT, Manager
 from django.contrib.auth.models import AbstractBaseUser
 from django.utils.translation import gettext_lazy as _
 
-from .role import Role
+from identity.models import Role
+from common.database import Schema, get_schema
 
 
 if TYPE_CHECKING:
@@ -72,5 +73,5 @@ class User(AbstractBaseUser):
     USERNAME_FIELD = 'login'
 
     class Meta:
-        db_table = '"identity"."users"'
+        db_table = get_schema(Schema.IDENTITY, "users")
         

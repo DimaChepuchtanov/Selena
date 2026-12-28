@@ -7,6 +7,8 @@ from uuid import uuid4
 from django.db.models import Model, UUIDField, CharField, TextChoices
 from django.utils.translation import gettext_lazy as _
 
+from common.database import Schema, get_schema
+
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -34,7 +36,7 @@ class Role(Model):
         return self.role
     
     class Meta:
-        db_table = '"identity"."role"'
+        db_table = get_schema(Schema.IDENTITY, "roles")
         default_related_name = 'role'
 
     
