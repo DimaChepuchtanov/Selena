@@ -55,3 +55,20 @@ test('defines required React routes and API reverse proxy', () => {
 test('explicit catalog code wins over display name',()=>{
  assert.equal(normalizeProduct({uuid:'x',name:'Test',catalog_name:'Колоды',catalog_code:'accessories'}).category,'accessories');
 });
+
+test('preserves ordered characteristics and ignores empty or invalid rows', () => {
+  const product = normalizeProduct({uuid:'x',describe:'История',characteristics:[
+    {name:' Размер ',value:' 7,3 × 10,9 см '},
+    {name:'Количество',value:'69'},
+    {name:'',value:'лишнее'},
+    {name:'Материал',value:null},
+    null,
+  ]});
+  assert.deepEqual(product.characteristics,[
+    {name:'Размер',value:'7,3 × 10,9 см'},
+    {name:'Количество',value:'69'},
+  ]);
+  assert.equal(product.full_description,'История');
+  assert.deepEqual(normalizeProduct({uuid:'x'}).characteristics,[]);
+  assert.deepEqual(normalizeProduct(['x','Колода',100,1]).characteristics,[]);
+});

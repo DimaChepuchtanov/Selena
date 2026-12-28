@@ -9,6 +9,7 @@ from django.db.models import (
     UUIDField,
     CharField,
     TextField,
+    JSONField,
     PositiveIntegerField,
     DateTimeField,
     BooleanField,
@@ -43,6 +44,12 @@ class Product(Model):
 
     describe: TextField[str, str] = TextField(
         verbose_name="Описание товара"
+    )
+
+    characteristics = JSONField(
+        verbose_name="Характеристики товара",
+        default=list,
+        blank=True,
     )
 
     stock: PositiveIntegerField[int, int] = PositiveIntegerField(

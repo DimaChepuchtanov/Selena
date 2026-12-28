@@ -38,6 +38,7 @@ with sync_playwright() as p:
             data={
                 "name": name,
                 "describe": "catalog-browser-search",
+                "characteristics": [{"name": "Материал", "value": "Хлопок"}],
                 "catalog": acc,
                 "price": price,
                 "stock": stock,
@@ -90,7 +91,11 @@ with sync_playwright() as p:
     expect(page.get_by_role("button", name="Нет в наличии")).to_be_disabled()
     expect(page.locator(".product-info h1")).to_have_text("Catalog browser box")
     expect(page.locator(".product-info .eyebrow")).to_have_text("АКСЕССУАРЫ")
-    expect(page.locator(".product-info__lead")).to_have_text("catalog-browser-search")
+    expect(page.locator(".product-characteristics")).to_contain_text("Материал")
+    expect(page.locator(".product-characteristics")).to_contain_text("Хлопок")
+    expect(page.locator(".product-info__lead")).to_have_count(0)
+    expect(page.locator(".product-description__text")).to_have_text("catalog-browser-search")
+    expect(page.get_by_text("catalog-browser-search", exact=True)).to_have_count(1)
     page.goto(BASE + "/product/" + hidden)
     expect(page.get_by_text("Товар не найден", exact=False)).to_be_visible()
     page.goto(BASE + "/catalog?category=accessories")

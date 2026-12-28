@@ -25,9 +25,15 @@ class ProductFilterSerializer(serializers.Serializer):
     catalog = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
 
 
+class CharacteristicSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100)
+    value = serializers.CharField(max_length=300)
+
+
 class ProductWriteSerializer(serializers.Serializer[Product]):
     name = serializers.CharField(max_length=200)
     describe = serializers.CharField(allow_blank=True, required=False, default='')
+    characteristics = CharacteristicSerializer(many=True, required=False, max_length=30)
     price = serializers.IntegerField(min_value=0, max_value=MAX_PRODUCT_INTEGER)
     stock = serializers.IntegerField(min_value=0, max_value=MAX_PRODUCT_INTEGER)
     weight_g = serializers.IntegerField(min_value=0, max_value=30000, required=False)
@@ -38,6 +44,12 @@ class ProductWriteSerializer(serializers.Serializer[Product]):
         queryset=Catalog.objects.all(), pk_field=serializers.IntegerField()
     )
     is_published = serializers.BooleanField(default=False, required=False)
+
+    def validate_characteristics(self, value):
+        names = [item["name"].casefold() for item in value]
+        if len(names) != len(set(names)):
+            raise serializers.ValidationError("Названия характеристик не должны повторяться.")
+        return value
 
     def validate_name(self, value: str) -> str:
         """Сравнивает названия тем же выражением, что и уникальный индекс PostgreSQL."""
@@ -95,7 +107,7 @@ class AdminProductSerializer(serializers.ModelSerializer):
         fields = (
             'uuid', 'name', 'describe', 'price', 'stock', 'catalog',
             'catalog_name', 'catalog_code', 'is_published', 'created_at', 'images',
-            'weight_g', 'length_cm', 'width_cm', 'height_cm',
+            'weight_g', 'length_cm', 'width_cm', 'height_cm', 'characteristics',
         )
 
     def get_images(self, obj):

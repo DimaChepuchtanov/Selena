@@ -25,6 +25,14 @@ export function normalizeImages(raw) {
   return images.length ? [...new Set(images)] : [DEFAULT_IMAGE];
 }
 
+export function normalizeCharacteristics(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(item => typeof item?.name === 'string' && typeof item?.value === 'string')
+    .map(item => ({name: item.name.trim(), value: item.value.trim()}))
+    .filter(item => item.name && item.value);
+}
+
 export function normalizeProduct(raw, catalog = {}) {
   if (!raw) return null;
   // Current Django CatalogView returns: [uuid, name, price, stock].
@@ -34,7 +42,7 @@ export function normalizeProduct(raw, catalog = {}) {
     if (!id) return null;
     return {
       id, slug: id, name: String(raw[1] ?? 'Без названия'), price: Number(raw[2]) || 0,
-      stock: Number(raw[3]) || 0, description: '', full_description: '',
+      stock: Number(raw[3]) || 0, description: '', full_description: '', characteristics: [],
       catalogId: catalog.id ?? null, category: normalizeCategory(catalog.category ?? 'cards'), images: [DEFAULT_IMAGE],
     };
   }
@@ -46,6 +54,7 @@ export function normalizeProduct(raw, catalog = {}) {
     price: Number(raw.price ?? 0) || 0, stock: Number(raw.stock ?? raw.stock_quantity ?? raw.quantity ?? 0) || 0,
     description: String(raw.description ?? raw.describe ?? ''),
     full_description: String(raw.full_description ?? raw.describe ?? raw.description ?? ''),
+    characteristics: normalizeCharacteristics(raw.characteristics),
     category: normalizeCategory(raw.catalog_code ?? raw.category ?? catalog.category ?? (raw.catalog_name ? detectCategory(raw.catalog_name) : 'cards')),
     catalog_name: raw.catalog_name ?? catalog.name ?? '',
     catalogId: raw.catalog_id ?? raw.catalog ?? catalog.id ?? null,
