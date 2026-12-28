@@ -2,7 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 from django.test import TestCase, Client, override_settings
 from django.utils import timezone
-from catalog.models import ProductCard,ProductCatalog
+from catalog.models import Catalog, Product
 from identity.models import User
 from orders.models import Order,OrderItem,MessengerLink,BotMessage,OrderStatusHistory
 from orders.tests import add,payload,submit,DELIVERY
@@ -22,7 +22,7 @@ class DeliveryTests(TestCase):
         cls.user=User.objects.create_user(login='ship-buyer@example.com',password='test-password')
         cls.other=User.objects.create_user(login='ship-other@example.com',password='test-password')
         cls.admin=User.objects.create_user(login='ship-admin@example.com',password='test-password',role=User.Role.ADMIN)
-        cls.product=ProductCard.objects.create(name='Shipping deck',describe='',price=1000,stock=10,catalog=ProductCatalog.objects.get(code='cards'),is_published=True,**ITEM)
+        cls.product=Product.objects.create(name='Shipping deck',describe='',price=1000,stock=10,catalog=Catalog.objects.get(code='cards'),is_published=True,**ITEM)
         MessengerLink.objects.create(user=cls.user,provider='telegram',external_id='789')
         cls.order=Order.objects.create(number='SHIP-1',user=cls.user,status='accepted',payment_status='paid',shipping_cost=350,total=2000,
                                        delivery_snapshot={'service':'cdek',**DELIVERY,'city_code':'44'})
@@ -55,7 +55,7 @@ class DeliveryTests(TestCase):
 
     def test_fallback_no_dimensions_and_api_failure(self):
         add(self.client,self.product)
-        ProductCard.objects.filter(pk=self.product.pk).update(weight_g=0)
+        Product.objects.filter(pk=self.product.pk).update(weight_g=0)
         r=self.client.post('/api/profile/delivery/estimate/',{'service':'cdek','delivery':DELIVERY},content_type='application/json')
         self.assertFalse(r.json()['available'])
         self.assertEqual(submit(self.client,payload(self.client)).status_code,201)

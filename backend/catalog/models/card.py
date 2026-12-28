@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 
-class ProductCard(Model):
+class Product(Model):
     uuid: UUIDField[UUID, UUID] = UUIDField(
         verbose_name="Уникальный номер карточки товара",
         primary_key=True,
@@ -87,6 +87,3 @@ class ProductCard(Model):
                 name="product_price_non_negative",
             ),
         ]
-
-
-Product = ProductCard

@@ -29,7 +29,7 @@ class Cart(Model):
 class CartItem(Model):
     uuid = UUIDField(primary_key=True, default=uuid4, editable=False)
     cart = ForeignKey(Cart, on_delete=CASCADE, related_name='items')
-    product = ForeignKey('catalog.ProductCard', on_delete=CASCADE)
+    product = ForeignKey('catalog.Product', on_delete=CASCADE)
     quantity = PositiveIntegerField()
     selected = BooleanField(default=True)
 

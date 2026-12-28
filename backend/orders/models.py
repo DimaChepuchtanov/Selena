@@ -31,7 +31,7 @@ class Order(models.Model):
 class OrderItem(models.Model):
     uuid = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     order = models.ForeignKey('orders.Order', on_delete=models.CASCADE, related_name='items')
-    product = models.ForeignKey('catalog.ProductCard', on_delete=models.SET_NULL, null=True, blank=True)
+    product = models.ForeignKey('catalog.Product', on_delete=models.SET_NULL, null=True, blank=True)
     product_name = models.CharField(max_length=200)
     unit_price = models.PositiveIntegerField()
     quantity = models.PositiveIntegerField()

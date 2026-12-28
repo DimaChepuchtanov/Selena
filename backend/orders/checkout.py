@@ -14,7 +14,7 @@ from notifications.service import notify_order, active_links
 
 from cart.api import locked_cart, product_id
 from cart.models import Cart
-from catalog.models import ProductCard
+from catalog.models import Product
 from delivery.api import clean
 from common.http import InvalidInput, body, fail
 from .models import Order, OrderItem, OrderStatusHistory
@@ -24,7 +24,7 @@ SALT = 'selena.checkout.v1'
 
 def snapshot(cart, lock=False):
     rows = list(cart.items.filter(selected=True).order_by('product_id')) if cart else []
-    products = ProductCard.objects.filter(pk__in=[r.product_id for r in rows]).order_by('pk')
+    products = Product.objects.filter(pk__in=[r.product_id for r in rows]).order_by('pk')
     if lock:
         products = products.select_for_update()
     by_id = {p.pk: p for p in products}
@@ -91,7 +91,7 @@ def create_order(request, serialize):
     for item in items:
         pk = product_id(item['id'])
         product = products[pk]
-        ProductCard.objects.filter(pk=pk).update(stock=F('stock') - item['quantity'])
+        Product.objects.filter(pk=pk).update(stock=F('stock') - item['quantity'])
         OrderItem.objects.create(order=order, product=product, product_name=item['name'],
                                  unit_price=item['price'], quantity=item['quantity'], package_snapshot=item['package'])
     cart.items.filter(product_id__in=[product_id(x['id']) for x in items]).delete()
@@ -106,9 +106,9 @@ def release_stock(order):
     if not order.stock_reserved:
         return
     rows = list(order.items.exclude(product_id=None).order_by('product_id'))
-    products = ProductCard.objects.select_for_update().filter(pk__in=[r.product_id for r in rows]).order_by('pk')
+    products = Product.objects.select_for_update().filter(pk__in=[r.product_id for r in rows]).order_by('pk')
     existing = {p.pk for p in products}
     for row in rows:
         if row.product_id in existing:
-            ProductCard.objects.filter(pk=row.product_id).update(stock=F('stock') + row.quantity)
+            Product.objects.filter(pk=row.product_id).update(stock=F('stock') + row.quantity)
     order.stock_reserved = False

@@ -1,6 +1,16 @@
-"""Dedicated management serializers; the existing ProductSerializer is not replaced."""
+"""Входные данные и ответы панели управления каталогом."""
+
+from django.db import IntegrityError, transaction
+from django.db.models import Value
+from django.db.models.functions import Lower
 from rest_framework import serializers
+
 from catalog.models import Catalog, Product, ProductImage
+
+MAX_PRODUCT_INTEGER = 2**31 - 1
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+IMAGE_EXTENSIONS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+DUPLICATE_NAME = "Карточка с таким названием уже существует."
 
 
 class CatalogSerializer(serializers.ModelSerializer):
@@ -11,31 +21,52 @@ class CatalogSerializer(serializers.ModelSerializer):
         fields = ('id', 'name', 'code', 'product_count')
 
 
-class ProductWriteSerializer(serializers.Serializer):
+class ProductFilterSerializer(serializers.Serializer):
+    catalog = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
+
+
+class ProductWriteSerializer(serializers.Serializer[Product]):
     name = serializers.CharField(max_length=200)
     describe = serializers.CharField(allow_blank=True, required=False, default='')
-    price = serializers.IntegerField(min_value=0)
-    stock = serializers.IntegerField(min_value=0)
+    price = serializers.IntegerField(min_value=0, max_value=MAX_PRODUCT_INTEGER)
+    stock = serializers.IntegerField(min_value=0, max_value=MAX_PRODUCT_INTEGER)
     weight_g = serializers.IntegerField(min_value=0, max_value=30000, required=False)
     length_cm = serializers.IntegerField(min_value=0, max_value=200, required=False)
     width_cm = serializers.IntegerField(min_value=0, max_value=200, required=False)
     height_cm = serializers.IntegerField(min_value=0, max_value=200, required=False)
-    catalog = serializers.PrimaryKeyRelatedField(queryset=Catalog.objects.all())
+    catalog = serializers.PrimaryKeyRelatedField(
+        queryset=Catalog.objects.all(), pk_field=serializers.IntegerField()
+    )
     is_published = serializers.BooleanField(default=False, required=False)
 
-    def validate_name(self, value):
-        value = value.strip()
-        exists = Product.objects.filter(name__iexact=value)
-        if self.instance:
-            exists = exists.exclude(pk=self.instance.pk)
-        if exists.exists():
-            raise serializers.ValidationError('Карточка с таким названием уже существует.')
+    def validate_name(self, value: str) -> str:
+        """Сравнивает названия тем же выражением, что и уникальный индекс PostgreSQL."""
+        matches = Product.objects.alias(normalized_name=Lower("name")).filter(
+            normalized_name=Lower(Value(value))
+        )
+        if self.instance is not None:
+            matches = matches.exclude(pk=self.instance.pk)
+        if matches.exists():
+            raise serializers.ValidationError(DUPLICATE_NAME)
         return value
 
+    def save(self, **kwargs) -> Product:
+        """Возвращает ошибку имени, если параллельный запрос первым сохранил товар."""
+        try:
+            with transaction.atomic():
+                return super().save(**kwargs)
+        except IntegrityError as error:
+            diag = getattr(error.__cause__, "diag", None)
+            if getattr(diag, "constraint_name", None) != "catalog_product_name_ci_unique":
+                raise
+            raise serializers.ValidationError({"name": [DUPLICATE_NAME]}) from error
+
     def create(self, validated_data):
+        """Создаёт товар из проверенных полей редактора."""
         return Product.objects.create(**validated_data)
 
     def update(self, instance, validated_data):
+        """Обновляет только переданные поля товара."""
         for field, value in validated_data.items():
             setattr(instance, field, value)
         instance.save(update_fields=list(validated_data.keys()))
@@ -50,6 +81,7 @@ class ImageInfoSerializer(serializers.ModelSerializer):
         fields = ('id', 'url', 'is_primary')
 
     def get_url(self, obj):
+        """Возвращает адрес фотографии в настроенном хранилище."""
         return obj.img.url if obj.img else None
 
 
@@ -67,6 +99,7 @@ class AdminProductSerializer(serializers.ModelSerializer):
         )
 
     def get_images(self, obj):
+        """Располагает обложку в начале уже загруженной галереи."""
         photos = sorted(obj.images.all(), key=lambda photo: (not photo.is_primary, photo.pk))
         return ImageInfoSerializer(photos, many=True).data
 
@@ -75,6 +108,11 @@ class UploadImageSerializer(serializers.Serializer):
     image = serializers.ImageField()
 
     def validate_image(self, file):
-        if file.size > 10 * 1024 * 1024:
+        """Проверяет размер и выбирает расширение по формату, определённому Pillow."""
+        if file.size > MAX_IMAGE_BYTES:
             raise serializers.ValidationError('Максимальный размер изображения — 10 МБ.')
+        extension = IMAGE_EXTENSIONS.get(file.image.format)
+        if not extension:
+            raise serializers.ValidationError("Допустимы только JPG, PNG и WebP.")
+        file.name = f"image.{extension}"
         return file

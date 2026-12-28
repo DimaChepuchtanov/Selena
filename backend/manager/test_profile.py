@@ -6,7 +6,7 @@ from django.conf import settings
 from django.test import Client, TestCase
 from django.urls import resolve, reverse
 
-from catalog.models import ProductCard, ProductCatalog
+from catalog.models import Catalog, Product
 from cart.models import CartItem
 from delivery.models import DeliveryAddress
 from identity.models import User
@@ -28,8 +28,8 @@ class ProfileIntegrationTests(TestCase):
             password="test-only-pass",
             role=User.Role.ADMIN,
         )
-        cls.catalog = ProductCatalog.objects.get(code="cards")
-        cls.product = ProductCard.objects.create(
+        cls.catalog = Catalog.objects.get(code="cards")
+        cls.product = Product.objects.create(
             name="Test deck",
             describe="Description",
             price=1000,
@@ -170,7 +170,7 @@ class ProfileIntegrationTests(TestCase):
             )
         self.assertEqual(self.json("post", self.item, {"quantity": 5}).status_code, 200)
         self.assertEqual(self.json("post", self.item, {"quantity": 1}).status_code, 409)
-        ProductCard.objects.filter(pk=self.product.pk).update(price=1500, stock=4)
+        Product.objects.filter(pk=self.product.pk).update(price=1500, stock=4)
         data = self.client.get(self.cart).json()
         self.assertEqual(data["items"][0]["price"], 1500)
         self.assertFalse(data["items"][0]["available"])
@@ -182,7 +182,7 @@ class ProfileIntegrationTests(TestCase):
     def test_hidden_and_deleted_catalog_product(self):
         """Проверяет сохранность истории заказа после удаления товара."""
         self.json("post", self.item, {"quantity": 1})
-        ProductCard.objects.filter(pk=self.product.pk).update(is_published=False)
+        Product.objects.filter(pk=self.product.pk).update(is_published=False)
         row = self.client.get(self.cart).json()["items"][0]
         self.assertFalse(row["available"])
         self.assertEqual(row["price"], 0)

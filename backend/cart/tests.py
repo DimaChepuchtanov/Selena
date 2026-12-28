@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
 from cart.models import CartItem, CartMutation
-from catalog.models import ProductCard, ProductCatalog
+from catalog.models import Catalog, Product
 
 
 class CartFeatureTests(TestCase):
@@ -12,10 +12,10 @@ class CartFeatureTests(TestCase):
     def setUpTestData(cls):
         cls.user = get_user_model().objects.create_user(login='cart-feature@example.com', password='Test-only-2026!')
         cls.other = get_user_model().objects.create_user(login='cart-other@example.com', password='Test-only-2026!')
-        cls.p = ProductCard.objects.create(name='Cart card', describe='', price=100, stock=10,
-                                          catalog=ProductCatalog.objects.get(code='cards'), is_published=True)
-        cls.q = ProductCard.objects.create(name='Cart pouch', describe='', price=40, stock=8,
-                                          catalog=ProductCatalog.objects.get(code='accessories'), is_published=True)
+        cls.p = Product.objects.create(name='Cart card', describe='', price=100, stock=10,
+                                       catalog=Catalog.objects.get(code='cards'), is_published=True)
+        cls.q = Product.objects.create(name='Cart pouch', describe='', price=40, stock=8,
+                                       catalog=Catalog.objects.get(code='accessories'), is_published=True)
 
     def setUp(self):
         self.client.force_login(self.user)
@@ -64,7 +64,7 @@ class CartFeatureTests(TestCase):
 
     def test_delta_reduces_overstock_and_never_increments_past_stock(self):
         self.add(quantity=5)
-        ProductCard.objects.filter(pk=self.p.pk).update(stock=2, price=150)
+        Product.objects.filter(pk=self.p.pk).update(stock=2, price=150)
         self.assertEqual(self.call('patch', self.item, {'delta': 1}).status_code, 409)
         for expected in (4, 3, 2):
             result = self.call('patch', self.item, {'delta': -1}).json()
@@ -75,7 +75,7 @@ class CartFeatureTests(TestCase):
     def test_guest_quote_ignores_supplied_prices_and_hides_unpublished(self):
         guest = Client()
         endpoint = '/api/cart/quote/'
-        ProductCard.objects.filter(pk=self.q.pk).update(is_published=False)
+        Product.objects.filter(pk=self.q.pk).update(is_published=False)
         data = {'items': [{'id': str(self.p.pk), 'quantity': 2, 'price': 1, 'selected': True},
                           {'id': str(self.q.pk), 'quantity': 1},
                           {'id': str(uuid4()), 'quantity': 1}]}

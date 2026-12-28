@@ -18,7 +18,6 @@ from common.database import Schema, get_schema
 
 
 class ProductImage(Model):
-
     def product_image_path(instance, filename):
         extension = Path(filename).suffix.lower()
 

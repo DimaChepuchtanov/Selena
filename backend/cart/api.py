@@ -8,7 +8,7 @@ from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from catalog.models import ProductCard
+from catalog.models import Product
 from common.http import InvalidInput, body, endpoint, fail
 from cart.models import Cart, CartItem, CartMutation, MergeReceipt
 
@@ -85,7 +85,7 @@ def quote(request):
         validated = parse_items(body(request).get('items'))
     except InvalidInput as error:
         return fail(error)
-    products = ProductCard.objects.filter(pk__in=validated, is_published=True).prefetch_related('images').in_bulk()
+    products = Product.objects.filter(pk__in=validated, is_published=True).prefetch_related('images').in_bulk()
     return JsonResponse(totals([product_snapshot(pk, products.get(pk), n, chosen)
                                for pk, (n, chosen) in validated.items()]))
 
@@ -149,7 +149,7 @@ def item(request, product_uuid):
         else:
             if method == 'PATCH' and row is None:
                 return fail('Товар уже удалён из корзины.', 409)
-            product = ProductCard.objects.select_for_update().filter(pk=product_uuid, is_published=True).first()
+            product = Product.objects.select_for_update().filter(pk=product_uuid, is_published=True).first()
             if product is None:
                 return fail('Товар недоступен.', 409)
             old = row.quantity if row else 0
@@ -188,7 +188,7 @@ def merge(request):
     adjusted = []
     for pk in sorted(validated):
         n, selected = validated[pk]
-        product = ProductCard.objects.select_for_update().filter(pk=pk, is_published=True).first()
+        product = Product.objects.select_for_update().filter(pk=pk, is_published=True).first()
         row = CartItem.objects.filter(cart=cart, product_id=pk).first()
         old = row.quantity if row else 0
         if not product or product.stock <= old or (not row and cart.items.count() >= 100):

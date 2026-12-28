@@ -5,7 +5,7 @@ import os
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from catalog.models import ProductCatalog, ProductCard
+from catalog.models import Catalog, Product
 from identity.models import User
 from orders.models import Order, OrderItem, MessengerLink
 
@@ -32,8 +32,8 @@ class Command(BaseCommand):
         MessengerLink.objects.create(
             user=other, provider="telegram", external_id="synthetic-browser"
         )
-        catalog = ProductCatalog.objects.get(code="cards")
-        product = ProductCard.objects.create(
+        catalog = Catalog.objects.get(code="cards")
+        product = Product.objects.create(
             name="Profile browser deck",
             describe="Test deck",
             price=1000,

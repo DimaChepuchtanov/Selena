@@ -12,7 +12,7 @@ from django.db.models import (
 from common.database import Schema, get_schema
 
 
-class ProductCatalog(Model):
+class Catalog(Model):
     class Code(TextChoices):
         CARDS = 'cards', 'Карточки'
         ACCESSORIES = 'accessories', 'Аксессуары'
@@ -33,6 +33,3 @@ class ProductCatalog(Model):
                 name='catalog_fixed_code_name',
             ),
         ]
-
-
-Catalog = ProductCatalog

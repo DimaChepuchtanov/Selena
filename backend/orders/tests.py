@@ -6,7 +6,7 @@ from django.db import close_old_connections, connections
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 
 from cart.models import CartItem
-from catalog.models import ProductCard, ProductCatalog
+from catalog.models import Catalog, Product
 from identity.models import User
 from orders.models import Order, OrderStatusHistory, MessengerLink, SellerPayment, BotMessage, LinkChallenge
 from django.utils import timezone
@@ -52,10 +52,10 @@ class CheckoutTests(TestCase):
         MessengerLink.objects.create(user=cls.user, provider='telegram', external_id='101')
         MessengerLink.objects.create(user=cls.other, provider='vk', external_id='102')
         SellerPayment.objects.create(pk=1, details='Test seller account')
-        cls.product = ProductCard.objects.create(name='Checkout deck', describe='', price=1000, stock=5,
-                                                 catalog=ProductCatalog.objects.get(code='cards'), is_published=True)
-        cls.extra = ProductCard.objects.create(name='Checkout pouch', describe='', price=200, stock=5,
-                                               catalog=ProductCatalog.objects.get(code='accessories'), is_published=True)
+        cls.product = Product.objects.create(name='Checkout deck', describe='', price=1000, stock=5,
+                                             catalog=Catalog.objects.get(code='cards'), is_published=True)
+        cls.extra = Product.objects.create(name='Checkout pouch', describe='', price=200, stock=5,
+                                           catalog=Catalog.objects.get(code='accessories'), is_published=True)
 
     def setUp(self):
         self.client.force_login(self.user)
@@ -87,7 +87,7 @@ class CheckoutTests(TestCase):
         self.assertEqual(submit(self.client, {**data, 'comment': 'different'}).status_code, 409)
         self.assertEqual(Order.objects.count(), 1)
         self.assertEqual(OrderStatusHistory.objects.filter(order=order).count(), 1)
-        ProductCard.objects.filter(pk=self.product.pk).update(name='Changed', price=9999)
+        Product.objects.filter(pk=self.product.pk).update(name='Changed', price=9999)
         self.client.put('/api/profile/delivery/cdek/', {**DELIVERY, 'fio': 'New Buyer'}, content_type='application/json')
         detail = self.client.get(ORDERS + f'{order.pk}/').json()
         self.assertEqual(detail['items'][0]['name'], 'Checkout deck')
@@ -102,12 +102,12 @@ class CheckoutTests(TestCase):
     def test_price_stock_selection_and_tampered_quote_rejected(self):
         add(self.client, self.product, 2)
         data = payload(self.client)
-        ProductCard.objects.filter(pk=self.product.pk).update(price=1200)
+        Product.objects.filter(pk=self.product.pk).update(price=1200)
         self.assertEqual(submit(self.client, data).status_code, 409)
         data = payload(self.client)
-        ProductCard.objects.filter(pk=self.product.pk).update(stock=1)
+        Product.objects.filter(pk=self.product.pk).update(stock=1)
         self.assertEqual(submit(self.client, data).status_code, 409)
-        ProductCard.objects.filter(pk=self.product.pk).update(stock=5)
+        Product.objects.filter(pk=self.product.pk).update(stock=5)
         data = payload(self.client)
         self.assertEqual(submit(self.client, {**data, 'quote': 'forged'}).status_code, 409)
         self.client.patch(CART, {'ids': [str(self.product.pk)], 'selected': False}, content_type='application/json')
@@ -120,7 +120,7 @@ class CheckoutTests(TestCase):
     def test_unavailable_positions_remain_and_valid_delivery_required(self):
         add(self.client, self.product)
         add(self.client, self.extra)
-        ProductCard.objects.filter(pk=self.extra.pk).update(stock=0)
+        Product.objects.filter(pk=self.extra.pk).update(stock=0)
         data = payload(self.client)
         self.assertEqual(submit(self.client, {**data, 'delivery': {}}).status_code, 400)
         self.assertEqual(submit(self.client, {**data, 'total': 1}).status_code, 400)
@@ -243,9 +243,9 @@ class CheckoutTests(TestCase):
 @override_settings(ORDER_CHECKOUT_ENABLED=True)
 class ConcurrentCheckoutTests(TransactionTestCase):
     def setUp(self):
-        catalog, _ = ProductCatalog.objects.get_or_create(code='cards', defaults={'name': 'Карточки'})
-        self.product = ProductCard.objects.create(name='Last deck', describe='', price=100, stock=1,
-                                                   catalog=catalog, is_published=True)
+        catalog, _ = Catalog.objects.get_or_create(code='cards', defaults={'name': 'Карточки'})
+        self.product = Product.objects.create(name='Last deck', describe='', price=100, stock=1,
+                                              catalog=catalog, is_published=True)
         self.clients = []
         for index in range(2):
             user = User.objects.create_user(
