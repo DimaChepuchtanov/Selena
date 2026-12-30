@@ -1,4 +1,5 @@
 import { ApiError, ensureCsrfToken } from './client';
+import { formatAdminError } from '../utils/format';
 
 const BASE = '/api/manage';
 
@@ -15,7 +16,7 @@ async function call(path, { method = 'GET', payload, signal } = {}) {
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) window.dispatchEvent(new Event('selena:session-check'));
     const data = await response.json().catch(() => null);
-    const msg = data?.detail || Object.entries(data || {}).map(([k,v])=>`${k}: ${Array.isArray(v)?v.join(', '):v}`).join('; ');
+    const msg = formatAdminError(data);
     throw new ApiError(msg || `Ошибка API (${response.status})`, response.status);
   }
   if (response.status === 204) return null;

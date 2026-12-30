@@ -37,7 +37,16 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install -r requirements.txt
+      - name: Install development dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.dev.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Lint and type-check the catalog
+        run: |
+          ruff check backend/catalog frontend/tests/catalog.browser.py
+          ruff format --check backend/catalog frontend/tests/catalog.browser.py
+          pyright backend/catalog frontend/tests/catalog.browser.py
       - name: Check upgrade from existing catalog schema
         run: python manage.py shell -c "from catalog.check_catalog_upgrade import verify_upgrade; verify_upgrade()"
       - run: python manage.py check

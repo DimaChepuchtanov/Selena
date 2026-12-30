@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Outlet, useNavigate, useParams } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { adminApi } from '../api/admin';
 import { ProductShowcase } from '../components/ProductShowcase';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
-import { DEFAULT_IMAGE, normalizeCharacteristics, normalizeProduct, priceLabel } from '../utils/format';
+import { DEFAULT_IMAGE, normalizeCharacteristics, priceLabel } from '../utils/format';
+import { planProductSave, productForm } from '../utils/productEditor';
 
 function Msg({message,kind='info'}) { return message ? <div role={kind==='error'?'alert':'status'} className={`manage-message manage-message--${kind}`}>{message}</div> : null; }
 
@@ -58,18 +59,51 @@ function previewItem(form,photos,catalogs,primaryKey,id) {
 export function AdminProductEditor() {
   const {id}=useParams();
   const navigate=useNavigate();
+  const { state: navigation } = useLocation();
   const editing=Boolean(id);
+  const [original, setOriginal] = useState(null);
+  const nextRow = useRef(0);
   const [catalogs,setCatalogs]=useState([]),[form,setForm]=useState(emptyForm),[photos,setPhotos]=useState([]),[primaryKey,setPrimaryKey]=useState(null),[removed,setRemoved]=useState([]);
   const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[previewOpen,setPreviewOpen]=useState(false);
-  // Revoke object URLs only when the editor unmounts; don't revoke on each photo change.
   const createdUrls = useRef(new Set());
+  useEffect(() => {
+    for (const url of createdUrls.current) {
+      if (!photos.some(photo => photo.url === url)) {
+        URL.revokeObjectURL(url);
+        createdUrls.current.delete(url);
+      }
+    }
+  }, [photos]);
   useEffect(() => () => {for(const url of createdUrls.current) URL.revokeObjectURL(url);}, []);
-  useEffect(()=>{let active=true;setLoading(true);setError('');Promise.all([adminApi.catalogs(),editing?adminApi.product(id):Promise.resolve(null)])
-    .then(([cs,p])=>{if(!active)return;setCatalogs(cs);setForm(p?{name:p.name,describe:p.describe||'',characteristics:normalizeCharacteristics(p.characteristics).map(item=>({...item,key:crypto.randomUUID()})),price:String(p.price),stock:String(p.stock),catalog:String(p.catalog),is_published:p.is_published,...Object.fromEntries(['weight_g','length_cm','width_cm','height_cm'].map(k=>[k,String(p[k]??0)]))}:{...emptyForm,catalog:String(cs[0]?.id||'')});const list=p?.images?.map(img=>({key:`saved:${img.id}`,id:img.id,url:img.url,file:null}))||[];setPhotos(list);setPrimaryKey(p?.images?.find(x=>x.is_primary)?`saved:${p.images.find(x=>x.is_primary).id}`:list[0]?.key||null);setRemoved([]);})
-    .catch(e=>active&&setError(e.message)).finally(()=>active&&setLoading(false));return()=>{active=false;};},[id,editing]);
+
+  function loadEditor(product, categories) {
+    setOriginal(product);
+    setForm(product ? productForm(product) : { ...emptyForm, catalog: String(categories[0]?.id || '') });
+    const list = product?.images.map(img => ({ key: `saved:${img.id}`, id: img.id, url: img.url })) || [];
+    const primary = product?.images.find(img => img.is_primary);
+    setPhotos(list);
+    setPrimaryKey(primary ? `saved:${primary.id}` : list[0]?.key || null);
+    setRemoved([]);
+  }
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(navigation?.saveError || '');
+    setNotice(navigation?.saveNotice || '');
+    setCatalogs([]);
+    Promise.all([adminApi.catalogs(), editing ? adminApi.product(id) : null])
+      .then(([categories, product]) => {
+        if (!active) return;
+        setCatalogs(categories);
+        loadEditor(product, categories);
+      })
+      .catch(e => active && setError(e.message))
+      .finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, [id, editing]);
   function change(name,value){setForm(s=>({...s,[name]:value}));}
   function addCharacteristic(){
-    const key=crypto.randomUUID();
+    const key = `new:${nextRow.current++}`;
     setForm(s=>s.characteristics.length>=30?s:{...s,characteristics:[...s.characteristics,{key,name:'',value:''}]});
   }
   function changeCharacteristic(key,field,value){
@@ -82,47 +116,74 @@ export function AdminProductEditor() {
     const files=[...e.target.files];e.target.value='';
     const valid=files.filter(f=>['image/jpeg','image/png','image/webp'].includes(f.type)&&f.size<=10*1024*1024);
     if(valid.length!==files.length)setError('Допустимы JPG, PNG и WebP размером до 10 МБ каждый.');
-    const newPhotos=valid.map(file=>{const url=URL.createObjectURL(file);createdUrls.current.add(url);return {key:`new:${crypto.randomUUID()}`,file,url};});
+    const newPhotos=valid.map(file=>{const url=URL.createObjectURL(file);createdUrls.current.add(url);return {key:url,file,url};});
     setPhotos(existing=>[...existing,...newPhotos]);
     if(!primaryKey && newPhotos.length)setPrimaryKey(newPhotos[0].key);
   }
   function removePhoto(photo){setPhotos(current=>current.filter(x=>x.key!==photo.key));if(photo.id)setRemoved(r=>[...r,photo.id]);if(primaryKey===photo.key)setPrimaryKey(photos.find(x=>x.key!==photo.key)?.key||null);}
   const preview=previewItem(form,photos,catalogs,primaryKey,id);
 
-  async function save(e){e.preventDefault();setSaving(true);setError('');setNotice('');let savedId=id;
+  async function save(e) {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    setNotice('');
+    let savedId = id;
     try {
-      const characteristics=form.characteristics.map(({name,value})=>({name:name.trim(),value:value.trim()}));
-      if(characteristics.some(item=>!item.name||!item.value))throw new Error('Заполните название и значение каждой характеристики или удалите пустую строку.');
-      if(new Set(characteristics.map(item=>item.name.toLocaleLowerCase('ru'))).size!==characteristics.length)throw new Error('Названия характеристик не должны повторяться.');
-      const values={name:form.name.trim(),describe:form.describe,characteristics,price:Number(form.price),stock:Number(form.stock),catalog:Number(form.catalog),...Object.fromEntries(['weight_g','length_cm','width_cm','height_cm'].map(k=>[k,Number(form[k])]))};
-      if(!values.name||!values.catalog||!Number.isInteger(values.price)||values.price<0||!Number.isInteger(values.stock)||values.stock<0)throw new Error('Проверьте название, каталог, цену и остаток.');
-      // A new product is always created unpublished; publish only after uploads finish.
-      if(editing)await adminApi.updateProduct(savedId,values);
-      else {const created=await adminApi.createProduct({...values,is_published:false});savedId=created.uuid;}
-      const ids=new Map(photos.filter(p=>p.id).map(p=>[p.key,p.id]));
-      for(const photoId of removed)await adminApi.deletePhoto(savedId,photoId);
-      for(const photo of photos.filter(p=>p.file)){
-        const uploaded=await adminApi.upload(savedId,photo.file);
-        ids.set(photo.key,uploaded.id);
+      const { fields, publish } = planProductSave(form, original);
+      if (!editing) {
+        savedId = (await adminApi.createProduct(fields)).uuid;
+      } else if (Object.keys(fields).length) {
+        const updated = await adminApi.updateProduct(savedId, fields);
+        setOriginal(updated);
+        setForm({ ...productForm(updated), is_published: publish || updated.is_published });
       }
-      if(primaryKey&&ids.has(primaryKey))await adminApi.setCover(savedId,ids.get(primaryKey));
-      await adminApi.updateProduct(savedId,{is_published:form.is_published});
-      setNotice('Товар сохранён. ' +(form.is_published?'Он опубликован.':'Он остаётся в черновиках.'));
-      if(!editing){navigate(`/manage/products/${savedId}/edit`,{replace:true});}
-      else {
-        const updated=await adminApi.product(savedId);
-        const list=updated.images.map(img=>({key:`saved:${img.id}`,id:img.id,url:img.url,file:null}));
-        setPhotos(list);setPrimaryKey(updated.images.find(x=>x.is_primary)?`saved:${updated.images.find(x=>x.is_primary).id}`:list[0]?.key||null);setRemoved([]);
+
+      // Upload replacements before deleting photos. Remember each successful write for retries.
+      const ids = new Map(photos.filter(p => p.id).map(p => [p.key, p.id]));
+      for (const photo of photos.filter(p => p.file)) {
+        const uploaded = await adminApi.upload(savedId, photo.file);
+        ids.set(photo.key, uploaded.id);
+        setPhotos(current => current.map(p => p.key === photo.key
+          ? { key: p.key, id: uploaded.id, url: uploaded.url } : p));
       }
-    }catch(e){setError(`Не удалось завершить сохранение: ${e.message}. Если загрузка прервалась, часть изменений могла сохраниться. ${savedId?'Откройте товар повторно перед следующей попыткой.':''}`);
-      if(!editing&&savedId)navigate(`/manage/products/${savedId}/edit`,{replace:true});
-    }finally{setSaving(false);}
+      const cover = ids.get(primaryKey);
+      if (cover && cover !== original?.images.find(img => img.is_primary)?.id) {
+        await adminApi.setCover(savedId, cover);
+      }
+      for (const photoId of removed) {
+        await adminApi.deletePhoto(savedId, photoId);
+        setRemoved(current => current.filter(value => value !== photoId));
+      }
+      const updated = publish
+        ? await adminApi.updateProduct(savedId, { is_published: true })
+        : await adminApi.product(savedId);
+      const saveNotice = 'Товар сохранён. ' + (updated.is_published ? 'Он опубликован.' : 'Он остаётся в черновиках.');
+      if (editing) {
+        loadEditor(updated, catalogs);
+        setNotice(saveNotice);
+      } else {
+        navigate(`/manage/products/${savedId}/edit`, { replace: true, state: { saveNotice } });
+      }
+    } catch (e) {
+      const saveError = `Не удалось завершить сохранение: ${e.message}`;
+      if (!editing && savedId) {
+        navigate(`/manage/products/${savedId}/edit`, {
+          replace: true, state: { saveError: `${saveError} Проверьте сохранённый товар и фотографии.` },
+        });
+      } else {
+        setError(saveError);
+      }
+    } finally {
+      setSaving(false);
+    }
   }
 
   if(loading)return <p className="sz-loading">Загружаем редактор...</p>;
+  if (!catalogs.length && error) return <Msg message={error} kind="error"/>;
   return <section className="manage-panel manage-editor"><div className="manage-panel-head"><div><Link className="manage-back" to="/manage">← Все товары</Link><h2>{editing?'Редактирование товара':'Добавление товара'}</h2><p>Заполните данные, отметьте главное фото и проверьте внешний вид карточки.</p></div><button type="button" className="button button--outline" onClick={()=>setPreviewOpen(true)}>✧ Предпросмотр на сайте</button></div>
     <Msg message={error} kind="error"/><Msg message={notice} kind="success"/>
-    <form onSubmit={save} className="manage-form"><div className="manage-fields">
+    <form onSubmit={save} className="manage-form"><fieldset disabled={saving}><div className="manage-fields">
       <label className="manage-field">Название товара<input required maxLength={200} value={form.name} onChange={e=>change('name',e.target.value)} placeholder="Например: Оракул Мятный ангел"/></label>
       <label className="manage-field">Каталог<select required value={form.catalog} onChange={e=>change('catalog',e.target.value)}><option value="">Выберите каталог</option>{catalogs.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
       {!catalogs.length&&<div className="manage-message manage-message--error">Каталоги отсутствуют. Проверьте применение миграций Django.</div>}
@@ -147,7 +208,7 @@ export function AdminProductEditor() {
       <div className="manage-photo-grid">{photos.map((photo,index)=><article key={photo.key} className={`manage-photo ${photo.key===primaryKey?'manage-photo--primary':''}`}><img src={photo.url} alt={`Фотография ${index+1}`}/><label className="manage-radio"><input type="radio" name="primaryPhoto" checked={photo.key===primaryKey} onChange={()=>setPrimaryKey(photo.key)}/> Главная обложка</label>{photo.file&&<span className="manage-photo-new">Новая</span>}<button type="button" className="manage-photo-remove" onClick={()=>removePhoto(photo)} aria-label="Удалить фотографию">×</button></article>)}
         {!photos.length&&<div className="manage-no-photo"><img src={DEFAULT_IMAGE} alt="Обложка по умолчанию"/><p>Фотографии не добавлены. На сайте появится стандартная обложка.</p></div>}
       </div><p className="sz-muted">JPG, PNG, WebP · до 10 МБ каждое. Новые файлы будут загружены при сохранении товара.</p></div>
-    <div className="manage-savebar"><button className="button button--gold" type="submit" disabled={saving||!catalogs.length}>{saving?'Сохраняем и загружаем фото...':form.is_published?'Сохранить и опубликовать':'Сохранить черновик'}</button><button type="button" className="button button--outline" onClick={()=>setPreviewOpen(true)}>Посмотреть перед публикацией</button>{editing&&form.is_published&&<Link to={`/product/${id}`} target="_blank" rel="noopener noreferrer" className="manage-link">Открыть опубликованный товар ↗</Link>}</div></form>
+    <div className="manage-savebar"><button className="button button--gold" type="submit" disabled={saving||!catalogs.length}>{saving?'Сохраняем и загружаем фото...':form.is_published?'Сохранить и опубликовать':'Сохранить черновик'}</button><button type="button" className="button button--outline" onClick={()=>setPreviewOpen(true)}>Посмотреть перед публикацией</button>{original?.is_published&&<Link to={`/product/${id}`} target="_blank" rel="noopener noreferrer" className="manage-link">Открыть опубликованный товар ↗</Link>}</div></fieldset></form>
     {previewOpen&&<div className="manage-preview-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setPreviewOpen(false);}}><div className="manage-preview-window" role="dialog" aria-modal="true" aria-label="Предпросмотр карточки товара"><div className="manage-preview-toolbar"><span>✧ Как увидит покупатель</span><button type="button" onClick={()=>setPreviewOpen(false)} aria-label="Закрыть предпросмотр">Закрыть ×</button></div><div className="catalog-theme"><div className="sky"/><SiteHeader/><div className="product-page shell"><div className="breadcrumbs breadcrumbs--product"><span>Главная</span><span>/</span><span>Каталог</span><span>/</span><span>{preview.name}</span></div><ProductShowcase product={preview} preview/></div><SiteFooter/></div></div></div>}
   </section>;
 }

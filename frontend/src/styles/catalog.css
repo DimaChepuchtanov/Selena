@@ -116,6 +116,10 @@ h1,h2,h3,p{margin-top:0}h1,h2,h3{font-family:var(--serif);font-weight:400}h1 em,
     }
 }
 
+.product-card h3, .breadcrumbs--product > span:last-child, .product-info h1, .product-description__text {
+    overflow-wrap: anywhere;
+}
+
 /* Individual product properties, independent of delivery package dimensions. */
 .product-characteristics{margin:24px 0;max-width:530px;}
 .product-characteristics__title{font:500 11px/1.5 Arial,sans-serif;text-transform:uppercase;letter-spacing:.18em;color:var(--gold);margin:0 0 16px;}

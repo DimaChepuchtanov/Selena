@@ -6,7 +6,7 @@ from django.db.models import (
     BigAutoField,
     CharField,
     CheckConstraint,
-    Q
+    Q,
 )
 
 from common.database import Schema, get_schema
@@ -14,8 +14,8 @@ from common.database import Schema, get_schema
 
 class Catalog(Model):
     class Code(TextChoices):
-        CARDS = 'cards', 'Карточки'
-        ACCESSORIES = 'accessories', 'Аксессуары'
+        CARDS = "cards", "Карточки"
+        ACCESSORIES = "accessories", "Аксессуары"
 
     id = BigAutoField(primary_key=True, verbose_name="Уникальный номер каталога")
     name = CharField(verbose_name="Наименование каталога", max_length=255)
@@ -28,8 +28,8 @@ class Catalog(Model):
         db_table = get_schema(Schema.CATALOG, "catalog")
         constraints = [
             CheckConstraint(
-                condition=Q(code='cards', name='Карточки') |
-                          Q(code='accessories', name='Аксессуары'),
-                name='catalog_fixed_code_name',
+                condition=Q(code="cards", name="Карточки")
+                | Q(code="accessories", name="Аксессуары"),
+                name="catalog_fixed_code_name",
             ),
         ]

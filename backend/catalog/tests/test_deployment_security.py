@@ -1,4 +1,5 @@
 """Security regression tests, run in both dev and production test environments."""
+
 import json
 from catalog.models import Catalog
 from django.test import Client, TestCase, override_settings
@@ -11,16 +12,22 @@ class DeploymentSecurityTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.customer = User.objects.create_user(
-            login="security_customer@example.com", password="Strong-Sample-Password-2026!",
+            login="security_customer@example.com",
+            password="Strong-Sample-Password-2026!",
             role=User.Role.USER,
         )
         cls.administrator = User.objects.create_user(
-            login="security_admin@example.com", password="Strong-Sample-Password-2026!",
+            login="security_admin@example.com",
+            password="Strong-Sample-Password-2026!",
             role=User.Role.ADMIN,
         )
 
     def test_anonymous_cannot_read_admin_api(self):
-        for path in ("/api/manage/me/", "/api/manage/products/", "/api/manage/catalogs/"):
+        for path in (
+            "/api/manage/me/",
+            "/api/manage/products/",
+            "/api/manage/catalogs/",
+        ):
             with self.subTest(path=path):
                 self.assertIn(self.client.get(path).status_code, (401, 403))
 
@@ -29,8 +36,10 @@ class DeploymentSecurityTests(TestCase):
         client.force_login(self.customer)
         token = client.get("/user/csrf/").json()["csrfToken"]
         response = client.post(
-            "/api/manage/catalogs/", data='{"name":"Forbidden"}',
-            content_type="application/json", HTTP_X_CSRFTOKEN=token,
+            "/api/manage/catalogs/",
+            data='{"name":"Forbidden"}',
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=token,
         )
         self.assertEqual(response.status_code, 403)
 
@@ -38,8 +47,11 @@ class DeploymentSecurityTests(TestCase):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.administrator)
         self.assertEqual(
-            client.post("/api/manage/products/", data='{"name":"Not allowed"}',
-                        content_type="application/json").status_code,
+            client.post(
+                "/api/manage/products/",
+                data='{"name":"Not allowed"}',
+                content_type="application/json",
+            ).status_code,
             403,
         )
 
@@ -48,8 +60,17 @@ class DeploymentSecurityTests(TestCase):
         client.force_login(self.administrator)
         token = client.get("/user/csrf/").json()["csrfToken"]
         response = client.post(
-            "/api/manage/products/", data=json.dumps({"name":"CSRF test product","price":100,"stock":1,"catalog":Catalog.objects.get(code="cards").pk}),
-            content_type="application/json", HTTP_X_CSRFTOKEN=token,
+            "/api/manage/products/",
+            data=json.dumps(
+                {
+                    "name": "CSRF test product",
+                    "price": 100,
+                    "stock": 1,
+                    "catalog": Catalog.objects.get(code="cards").pk,
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=token,
         )
         self.assertEqual(response.status_code, 201)
 

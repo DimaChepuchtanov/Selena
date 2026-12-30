@@ -2,7 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { detectCategory, normalizeCategory, CATEGORY_NAMES, normalizeProduct, normalizeImages, safeImageUrl } from '../src/utils/format.js';
+import { detectCategory, normalizeCategory, CATEGORY_NAMES, normalizeProduct, normalizeImages, safeImageUrl, formatAdminError } from '../src/utils/format.js';
+
+test('admin errors identify the invalid characteristic and preserve the API message', () => {
+  assert.equal(formatAdminError({
+    characteristics: [{}, { value: ['Укажите значение.'] }],
+  }), 'Характеристики — строка 2 — Значение — Укажите значение.');
+  assert.equal(formatAdminError({detail: 'Нет доступа.'}), 'Нет доступа.');
+  assert.equal(formatAdminError(null), '');
+});
 
 test('normalizes modern catalog product with primary image', () => {
   const product = normalizeProduct({

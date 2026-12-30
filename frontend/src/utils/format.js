@@ -10,6 +10,23 @@ export function normalizeCategory(code) {
 }
 export const DEFAULT_IMAGE = '/images/default-cover.png';
 
+export function formatAdminError(data) {
+  if (typeof data === 'string') return data;
+  if (Array.isArray(data)) {
+    return data.map((item, index) => {
+      const message = formatAdminError(item);
+      return message && typeof item === 'object' ? `строка ${index + 1} — ${message}` : message;
+    }).filter(Boolean).join(', ');
+  }
+  if (!data || typeof data !== 'object') return '';
+  return Object.entries(data).map(([field, errors]) => {
+    const message = formatAdminError(errors);
+    if (!message || field === 'detail' || field === 'non_field_errors') return message;
+    const label = { characteristics: 'Характеристики', name: 'Название', value: 'Значение' }[field] || field;
+    return `${label} — ${message}`;
+  }).filter(Boolean).join(' ');
+}
+
 export function safeImageUrl(raw) {
   if (typeof raw !== 'string') return DEFAULT_IMAGE;
   const value = raw.trim();
@@ -35,8 +52,7 @@ export function normalizeCharacteristics(raw) {
 
 export function normalizeProduct(raw, catalog = {}) {
   if (!raw) return null;
-  // Current Django CatalogView returns: [uuid, name, price, stock].
-  // The previous JS expected objects. Support both while the API evolves.
+  // Legacy catalog rows used [uuid, name, price, stock].
   if (Array.isArray(raw)) {
     const id = String(raw[0] ?? '');
     if (!id) return null;

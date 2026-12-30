@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { startTransition, useMemo, useOptimistic } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useProducts } from '../hooks/useProducts';
 import { ProductCard } from '../components/ProductCard';
@@ -9,7 +9,16 @@ import { filterAndSortProducts } from '../utils/catalogFilters';
 
 const categories = Object.entries(CATEGORY_NAMES);
 export function CatalogPage() {
-  const [params, setParams] = useSearchParams();
+  const [urlParams, setUrlParams] = useSearchParams();
+  // Keep the controlled inputs in sync while React Router commits the new URL.
+  const [params, showParams] = useOptimistic(urlParams);
+  function setParams(next, options) {
+    startTransition(() => {
+      showParams(next);
+      setUrlParams(next, options);
+    });
+  }
+  const catalogSearch = params.toString();
   const selected=normalizeCategory(params.get('category'));
   const search=params.get('search')||'';
   const sort=['price-asc','price-desc','title'].includes(params.get('sort'))?params.get('sort'):'default';
@@ -38,7 +47,7 @@ export function CatalogPage() {
         <div className="filter-row" role="group" aria-label="Категории товаров">{categories.map(([key,label]) => <button key={key} type="button" className={`filter-chip ${key === selected ? 'is-active' : ''}`} aria-pressed={key===selected} onClick={()=>select(key)}>{label}</button>)}</div>
         <label className="catalog-stock-filter"><input type="checkbox" checked={inStock} onChange={e=>update('stock',e.target.checked?'1':'')}/> Только в наличии</label>
         {error && <div className="api-status" role="alert">Не удалось загрузить товары: {error}. <button type="button" className="button button--outline" onClick={retry}>Повторить</button></div>}
-        {pending ? <p className="sz-loading">Получаем товары из каталога...</p> : !error && displayed.length ? <div className="products-grid">{displayed.map(p => <ProductCard product={p} key={p.id}/>)}</div> : !error && <div className="empty-state"><span aria-hidden="true">☾</span><h3>Пока ничего не найдено</h3><p>Попробуйте выбрать другую категорию или изменить запрос.</p><button className="button button--outline" onClick={() => {setParams({});}}>Показать все товары</button></div>}
+        {pending ? <p className="sz-loading">Получаем товары из каталога...</p> : !error && displayed.length ? <div className="products-grid">{displayed.map(p => <ProductCard product={p} catalogSearch={catalogSearch} key={p.id}/>)}</div> : !error && <div className="empty-state"><span aria-hidden="true">☾</span><h3>Пока ничего не найдено</h3><p>Попробуйте выбрать другую категорию или изменить запрос.</p><button className="button button--outline" onClick={() => setParams(new URLSearchParams())}>Показать все товары</button></div>}
       </section>
       <section className="catalog-bottom shell"><div className="catalog-bottom__icon">✧</div><div><strong>Вещи, которым хочется доверить свою историю</strong><p>Откройте понравившуюся карточку, чтобы рассмотреть изображения и подробности.</p></div><Link to="/#collections" className="text-link">Все коллекции ↗</Link></section>
     </main><SiteFooter/>

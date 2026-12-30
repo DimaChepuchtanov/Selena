@@ -8,11 +8,9 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
-    dependencies = [
-    ]
+    dependencies = []
 
     operations = [
         migrations.RunSQL(
@@ -20,49 +18,131 @@ class Migration(migrations.Migration):
             reverse_sql=migrations.RunSQL.noop,
         ),
         migrations.CreateModel(
-            name='ProductCatalog',
+            name="ProductCatalog",
             fields=[
-                ('id', models.BigAutoField(primary_key=True, serialize=False, verbose_name='Уникальный номер каталога')),
-                ('name', models.CharField(max_length=255, verbose_name='Наименование каталога')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="Уникальный номер каталога",
+                    ),
+                ),
+                (
+                    "name",
+                    models.CharField(
+                        max_length=255, verbose_name="Наименование каталога"
+                    ),
+                ),
             ],
             options={
-                'db_table': '"product"."catalog"',
+                "db_table": '"product"."catalog"',
             },
         ),
         migrations.CreateModel(
-            name='ProductCard',
+            name="ProductCard",
             fields=[
-                ('uuid', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False, verbose_name='Уникальный номер карточки товара')),
-                ('name', models.CharField(max_length=200, verbose_name='Наименование товара')),
-                ('describe', models.TextField(verbose_name='Описание товара')),
-                ('stock', models.PositiveIntegerField(default=0, verbose_name='Количество товара')),
-                ('price', models.PositiveIntegerField(default=0, verbose_name='Цена за товар')),
-                ('is_published', models.BooleanField(default=False, verbose_name='Опубликован')),
-                ('created_at', models.DateTimeField(auto_now_add=True, verbose_name='Дата создания товара')),
-                ('catalog', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='catalog.productcatalog')),
+                (
+                    "uuid",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="Уникальный номер карточки товара",
+                    ),
+                ),
+                (
+                    "name",
+                    models.CharField(
+                        max_length=200, verbose_name="Наименование товара"
+                    ),
+                ),
+                ("describe", models.TextField(verbose_name="Описание товара")),
+                (
+                    "stock",
+                    models.PositiveIntegerField(
+                        default=0, verbose_name="Количество товара"
+                    ),
+                ),
+                (
+                    "price",
+                    models.PositiveIntegerField(
+                        default=0, verbose_name="Цена за товар"
+                    ),
+                ),
+                (
+                    "is_published",
+                    models.BooleanField(default=False, verbose_name="Опубликован"),
+                ),
+                (
+                    "created_at",
+                    models.DateTimeField(
+                        auto_now_add=True, verbose_name="Дата создания товара"
+                    ),
+                ),
+                (
+                    "catalog",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        to="catalog.productcatalog",
+                    ),
+                ),
             ],
             options={
-                'db_table': '"product"."card"',
+                "db_table": '"product"."card"',
             },
         ),
         migrations.CreateModel(
-            name='ProductImage',
+            name="ProductImage",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('img', models.ImageField(max_length=255, upload_to=catalog.models.image.ProductImage.product_image_path, verbose_name='Изображение')),
-                ('is_primary', models.BooleanField(default=False, verbose_name='Главное фото')),
-                ('product', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='images', to='catalog.productcard')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "img",
+                    models.ImageField(
+                        max_length=255,
+                        upload_to=catalog.models.image.ProductImage.product_image_path,
+                        verbose_name="Изображение",
+                    ),
+                ),
+                (
+                    "is_primary",
+                    models.BooleanField(default=False, verbose_name="Главное фото"),
+                ),
+                (
+                    "product",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="images",
+                        to="catalog.productcard",
+                    ),
+                ),
             ],
             options={
-                'db_table': '"product"."images"',
+                "db_table": '"product"."images"',
             },
         ),
         migrations.AddConstraint(
-            model_name='productcard',
-            constraint=models.CheckConstraint(condition=models.Q(('price__gte', Decimal('0'))), name='product_price_non_negative'),
+            model_name="productcard",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("price__gte", Decimal("0"))),
+                name="product_price_non_negative",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='productimage',
-            constraint=models.UniqueConstraint(condition=models.Q(('is_primary', True)), fields=('product',), name='unique_primary_image_per_product'),
+            model_name="productimage",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("is_primary", True)),
+                fields=("product",),
+                name="unique_primary_image_per_product",
+            ),
         ),
     ]

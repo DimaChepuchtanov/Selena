@@ -8,6 +8,8 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="productcard",
             name="characteristics",
-            field=models.JSONField(blank=True, default=list, verbose_name="Характеристики товара"),
+            field=models.JSONField(
+                blank=True, default=list, verbose_name="Характеристики товара"
+            ),
         ),
     ]
